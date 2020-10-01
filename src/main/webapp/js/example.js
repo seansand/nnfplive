@@ -42,23 +42,31 @@ function onDocumentLoad()
    var playerScoreArray = 
       getNnfpWinner(gridObj, resultsMap.winners, resultsMap.losers, resultsMap.ties, projectedLosers);  
 
-   displayCurrentScores(playerScoreArray, resultsMap.unknown);
+   displayCurrentScoresHorizontal(playerScoreArray, resultsMap.unknown);
    
    // Now do projections, if games are in progress
    
+   var projections = getProjections(resultsMap, playerScoreArray, gridObj, oddsObj, mflObj, resultsMap.unknown);
    if (resultsMap.unknown.length > 0)
    {
-      var projections = getProjections(resultsMap, playerScoreArray, gridObj, oddsObj, mflObj, resultsMap.unknown);
-   
       displayProjections(projections);
-      displayNflProjections(projections, mflObj, resultsMap);   
       displayKeyMatchups(projections, mflObj);
-      
-   }      // end projections
- 
+   }     
+   displayNflProjections(projections, mflObj, resultsMap);   // always display now.
+
    replaceHyphens();
  
    checkReloading(); 
+   
+   // Adds yellow highlighting
+   $( ".projection" ).hover(
+       function(){
+           $(this).css("background-color", "yellow");
+       }, 
+       function(){
+           $(this).css("background-color", "white");
+       }
+    );
 }
 
 function replaceHyphens() {
@@ -90,7 +98,7 @@ function displayKeyMatchups(projections, mfl)
                
       */
    
-   var MAX_MATCHUP_DISPLAY = 9;   // was 10
+   var MAX_MATCHUP_DISPLAY = 7;   // was 10, then 9, now 7
    
    
    for (var i = 0; i < keyMatchupsArray.length; ++i)
@@ -344,7 +352,7 @@ function displayNflProjections(projections, mfl, resultsMap)
 		"<TD ateamn=" + awayTeam + " hteamn=" + homeTeam + " align=center bgcolor='#A0A0D0'><SPAN class='normalfont'><nobr>&nbsp;"   //done grayblue
 	 
 	 nflStringArray[nflStringArray.length] = tdString +
-         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;Final&nbsp;</nobr></SPAN></TD>"; 
+         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;(Tie)&nbsp;</nobr></SPAN></TD>"; 
 		 
    }
    
@@ -387,14 +395,19 @@ function displayNflProjections(projections, mfl, resultsMap)
    {
       first = false;
       nflString += nflStringArray[i];
-      if (column++ % 5 == 4)
+      if (column++ % 4 == 3)     // was % 5 == 4
       {
          nflString += "</TR><TR>";
       }
       
    }
    nflString += "</TR></TABLE>";
-  
+   
+   //Add spaces to the bottom so that the page has a small right margin for mobile
+   for (var s = 0; s < 71; s++) {
+      nflString += '&nbsp;';
+   }
+     
    document.getElementById('jsNflProjectionsGoHere').innerHTML = nflString;
 }
 
@@ -462,7 +475,7 @@ function getCorrectOrderFromBody()
 
 function alertInfo()
 {
-   alert("The teams and values to the right of each player projection are an indicator of the teams that the " +
+   alert("Winning percentage projections:\n\nThe teams and values to the right of each percentage projection are an indicator of the teams that the " +
          'player needs to win in order to win this week of NNFP. The number that ' +
          "appears is the difference in percentage, above the team's actual win percentage, " +
          "in a player's total win set. The higher the number, the better " +
@@ -479,12 +492,15 @@ function alertInfo()
 
 function displayProjections(projections)
 {
+   var projectionString = '<P>';
+   /*
    var projectionString = 
-      "<P><NOBR>Projections below are based on point spreads and current game scores. " +
+      "<P><NOBR>Projections are based on point spreads and current game scores. " +
          //"<input type='button' value='Info' onClick='alertInfo();'>" + 
          '<a href="javascript:alertInfo();">' +
-         '<img height=12 width=12 alt="info" src="img/info.png" />' +
+         '<img class="projection" height=12 width=12 alt="info" src="img/info.png" />' +
          "</a></NOBR><BR>";
+   */      
    var reps = getReps();
    
    $.map(projections.playerWinsArray, function(item) {
@@ -610,6 +626,9 @@ function displayCurrentSums(playerScoreArray, unknownTeams)
    jQuery(".matchup").last().html(lastLine + scoreLine);
 }
 
+/**
+ * Old vertical way of doing scores, not used 
+ */
 
 function displayCurrentScores(playerScoreArray, unknownTeams)
 {
@@ -617,11 +636,14 @@ function displayCurrentScores(playerScoreArray, unknownTeams)
 
    if (unknownTeams.length == 0)
       resultsString += "Results complete.";
-   else if (unknownTeams.length == 2)
-      resultsString += 'One game not yet determined. &nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
-
-   else
-      resultsString += (unknownTeams.length / 2) + ' games not yet determined. &nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
+   else if (unknownTeams.length == 2) {
+      resultsString += 'One game not yet determined. ';
+      resultsString += '&nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
+   }
+   else {
+      resultsString += (unknownTeams.length / 2) + ' games not yet determined. ';
+      resultsString += '&nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
+   }
      
    if (true)                         //always display     
    //if (unknownTeams.length == 0)   //only display this when finished
@@ -631,6 +653,48 @@ function displayCurrentScores(playerScoreArray, unknownTeams)
          resultsString += "<NOBR><SPAN CLASS='normalfont'>" + getOnlyKey(playerScorePair) + ": <B>" + getOnlyVal(playerScorePair) + "</B></SPAN><span class='bigfont'>&nbsp;</span></NOBR><BR>";
       });
    }
+   
+   resultsString += "</P>",
+   
+   document.getElementById('jsResultsGoHere').innerHTML = resultsString;
+}
+
+function displayCurrentScoresHorizontal(playerScoreArray, unknownTeams)
+{
+   var resultsString = "<P><NOBR><SPAN class='normalfont'>";
+
+   if (unknownTeams.length == 0)
+      resultsString += "Results complete.";
+   else if (unknownTeams.length == 2) {
+      resultsString += 'One game not yet determined. ';
+      resultsString += '<a href="javascript:alertInfo();"><img class="projection" height=12 width=12 alt="info" src="img/info.png" /></a>&nbsp;';
+      resultsString += '&nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
+   }
+   else {
+      resultsString += (unknownTeams.length / 2) + ' games not yet determined. ';
+      resultsString += '<a href="javascript:alertInfo();"><img class="projection" height=12 width=12 alt="info" src="img/info.png" /></a>&nbsp;';
+      resultsString += '&nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
+   }
+   
+   resultsString += "<P><TABLE class='result'><TR>";
+   
+   var winnerScore = -1;
+   if (unknownTeams.length === 0) {  // games are done, find lowest (best) score
+      var winner = playerScoreArray.reduce(function (lowestPair, pair) {
+         return (getOnlyVal(lowestPair) || 9999) < getOnlyVal(pair) ? lowestPair : pair;}, {});
+      winnerScore = getOnlyVal(winner);   
+   }
+   
+   $.map(playerScoreArray, function(playerScorePair) {
+      if (getOnlyVal(playerScorePair) === winnerScore)
+         resultsString += '<TD BGCOLOR="#AAFFAA" ';
+      else 
+         resultsString += '<TD BGCOLOR=WHITE ';
+       
+      resultsString += "ALIGN=CENTER><SPAN CLASS='normalfont'>" + getOnlyKey(playerScorePair) + "<BR><B>" + getOnlyVal(playerScorePair) + "</B></SPAN></TD>"    
+   });
+   
+   resultsString += "</TR></TABLE>";
    
    resultsString += "</P>",
    

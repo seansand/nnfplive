@@ -28,13 +28,7 @@
 <span id="jsProjectionsGoHere"></span>
 <span id="jsNflProjectionsGoHere"></span>
 
-<!-- remove footer
-
-<h4 class="betafooter"> </h4>
-<span class="tinyfont"><FONT COLOR = "#808080">Prefer no JavaScript? Or projections based on NFL final scores only? </FONT>
-<A HREF="http://seansand.appspot.com/nnfpclassic.groovy">The previous version is here.</A></SPAN> 
-
--->
+<!-- Nnfplive version created 2020-09 -->
 
 <%
    import groovy.json.JsonBuilder
