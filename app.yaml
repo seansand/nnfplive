@@ -1,0 +1,4 @@
+runtime: java17
+env: standard
+instance_class: F1
+entrypoint: 'java -jar build/libs/nnfplive-all.jar'

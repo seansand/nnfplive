@@ -1,1 +1,19 @@
-build/*
+build/
+.gradle/
+*.log
+
+# Legacy Mercurial metadata
+.hg/
+
+# IDE & editor files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS / cloud drive metadata
+.DS_Store
+Thumbs.db
+desktop.ini

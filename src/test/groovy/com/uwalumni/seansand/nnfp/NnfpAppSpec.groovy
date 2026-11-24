@@ -1,0 +1,207 @@
+package com.uwalumni.seansand.nnfp
+
+import io.javalin.Javalin
+import spock.lang.Specification
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+
+class NnfpAppSpec extends Specification {
+
+    static final String SAMPLE_PICKS = '''NNFP Week (5)
+         RAJIV    SEAN
+BUF  3   NE  12   BUF  2
+MIA  4   SF   1   MIA 11
+'''
+
+    static final String SAMPLE_MFL_XML_NEWER = '''<nflSchedule week="5">
+  <matchup gameSecondsRemaining="0">
+    <team id="BUF" score="24" isHome="0" spread="-3.5"/>
+    <team id="NEP" score="17" isHome="1" spread="3.5"/>
+  </matchup>
+  <matchup gameSecondsRemaining="1200">
+    <team id="MIA" score="10" isHome="0" spread="-2.5"/>
+    <team id="SFO" score="14" isHome="1" spread="2.5"/>
+  </matchup>
+</nflSchedule>'''
+
+    static final String SAMPLE_MFL_XML_OLDER = '''<nflSchedule week="5">
+  <matchup gameSecondsRemaining="3600">
+    <team id="BUF" score="0" isHome="0" spread="-3.5"/>
+    <team id="NEP" score="0" isHome="1" spread="3.5"/>
+  </matchup>
+  <matchup gameSecondsRemaining="3600">
+    <team id="MIA" score="0" isHome="0" spread="-2.5"/>
+    <team id="SFO" score="0" isHome="1" spread="2.5"/>
+  </matchup>
+</nflSchedule>'''
+
+    static final String SAMPLE_WEBMAPPING = '''---
+hello https://example.com/hello.txt?dl=0
++++
+txt text/plain
+'''
+
+    static HttpFetcher fakeFetcher(Closure<HttpFetcher.HttpResult> handler) {
+        return new HttpFetcher() {
+            @Override
+            HttpFetcher.HttpResult get(String urlString) {
+                return handler.call(urlString)
+            }
+        }
+    }
+
+    def "NnfpService parses picks, chooses freshest MFL XML, and maps teams/odds"() {
+        given:
+        int mflCall = 0
+        HttpFetcher stubFetcher = fakeFetcher { String url ->
+            if (url.contains('picks.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
+            }
+            mflCall++
+            String xml = (mflCall == 4) ? SAMPLE_MFL_XML_NEWER : SAMPLE_MFL_XML_OLDER
+            return new HttpFetcher.HttpResult(responseCode: 200, text: xml)
+        }
+        NnfpService service = new NnfpService(stubFetcher)
+
+        when:
+        RequestModel model = service.loadNnfp(2026)
+
+        then:
+        model.week == '5'
+        model.picksTxt.contains('NNFP Week (5)')
+        model.grid['RAJIV']['BUF'] == '3'
+        model.grid['SEAN']['NE'] == '12'
+        model.mfl['NE']['score'] == 17
+        model.mfl['BUF']['opp'] == 'NE'
+        model.oddsMap['NE'] == 3.5d
+        model.oddsMap['BUF'] == -3.5d
+        model.mflXml.contains('gameSecondsRemaining="0"')
+    }
+
+    def "SpreadService formats matchups and ranks by spread"() {
+        given:
+        HttpFetcher stubFetcher = fakeFetcher {
+            new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_MFL_XML_NEWER)
+        }
+        SpreadService service = new SpreadService(stubFetcher)
+
+        when:
+        RequestModel model = service.loadSpreads(5, 2026)
+
+        then:
+        model.week == 5
+        model.lines.contains('BUF @ NE ')
+        model.lines.contains('MIA @ SF ')
+        model.lines.any { it.contains('MIA  1  (@ SF ) -2.5') }
+        model.lines.any { it.contains('BUF  2  (@ NE ) -3.5') }
+    }
+
+    def "TemplateRenderer renders nnfp.gtpl, spread.gtpl, nflpicks.gtpl, and datetime.gtpl cleanly"() {
+        given:
+        TemplateRenderer renderer = new TemplateRenderer()
+        RequestModel nnfpModel = new RequestModel()
+        nnfpModel.week = '5'
+        nnfpModel.picksTxt = SAMPLE_PICKS
+        nnfpModel.oddsMap = [BUF: -3.5d, NE: 3.5d]
+        nnfpModel.oppsMap = [BUF: 'NE', NE: 'BUF']
+        nnfpModel.grid = [RAJIV: [BUF: '3'], SEAN: [NE: '12']]
+        nnfpModel.mfl = [BUF: [score: 24, remaining: 0, home: '0', oppScore: 17, opp: 'NE']]
+        nnfpModel.mflXml = SAMPLE_MFL_XML_NEWER
+
+        RequestModel spreadModel = new RequestModel()
+        spreadModel.week = 5
+        spreadModel.lines = ['BUF @ NE ', '', 'BUF  1  (@ NE ) -3.5']
+
+        RequestModel picksModel = new RequestModel()
+        picksModel.title = 'NFL Picks'
+        picksModel.picks = ['BUF  1   (BUF @ NE ) -3.5']
+
+        RequestModel dtModel = new RequestModel()
+        dtModel.setAttribute('datetime', 'Tue Nov 24 16:30:00 CST 2026')
+
+        when:
+        String nnfpHtml = renderer.render('nnfp.gtpl', nnfpModel)
+        String spreadHtml = renderer.render('spread.gtpl', spreadModel)
+        String picksHtml = renderer.render('nflpicks.gtpl', picksModel)
+        String dtHtml = renderer.render('datetime.gtpl', dtModel)
+
+        then:
+        nnfpHtml.contains('NNFP latest results')
+        nnfpHtml.contains('WEEK 5')
+        nnfpHtml.contains('id="grid"')
+        nnfpHtml.contains('toggleAutoRefresh')
+        spreadHtml.contains('NNFP Spreads (Week 5)')
+        spreadHtml.contains('BUF @ NE')
+        picksHtml.contains('NFL Picks')
+        picksHtml.contains('BUF')
+        dtHtml.contains('Tue Nov 24 16:30:00 CST 2026')
+    }
+
+    def "Javalin App serves ported routes, static files, and excludes /pebblecards"() {
+        given:
+        HttpFetcher stubFetcher = fakeFetcher { String url ->
+            if (url.contains('picks.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
+            }
+            if (url.contains('webmapping.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_WEBMAPPING, bytes: SAMPLE_WEBMAPPING.bytes)
+            }
+            if (url.contains('hello.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: 'hello dx', bytes: 'hello dx'.bytes)
+            }
+            if (url.contains('/www/')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: '<html>www ok</html>', bytes: '<html>www ok</html>'.bytes)
+            }
+            return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_MFL_XML_NEWER)
+        }
+        Javalin app = App.createApp(
+                0,
+                new NnfpService(stubFetcher),
+                new SpreadService(stubFetcher),
+                new NflPicksService(),
+                new ProxyService(stubFetcher),
+                new LegacyNnfpService(stubFetcher),
+                new TemplateRenderer()
+        ).start()
+        int port = app.port()
+        HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
+
+        when:
+        def rootResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def nnfpResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/nnfp")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def spreadResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/spread?5")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def dtResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/datetime")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def wwwResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/www/links.html")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def dxResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/dx/hello")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def validatorResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/nnfpvalidator.html")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def connect4Resp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/connect4.html")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def pebbleResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/pebblecards")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def faviconResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/favicon.ico")).GET().build(), HttpResponse.BodyHandlers.ofString())
+
+        then:
+        rootResp.statusCode() == 200
+        rootResp.body().contains('WEEK 5')
+        nnfpResp.statusCode() == 200
+        nnfpResp.body().contains('WEEK 5')
+        spreadResp.statusCode() == 200
+        spreadResp.body().contains('NNFP Spreads (Week 5)')
+        dtResp.statusCode() == 200
+        dtResp.body().contains('The current date and time:')
+        wwwResp.statusCode() == 200
+        wwwResp.body().contains('www ok')
+        dxResp.statusCode() == 200
+        dxResp.body() == 'hello dx'
+        validatorResp.statusCode() == 200
+        validatorResp.body().contains('NNFP Validator')
+        connect4Resp.statusCode() == 200
+        connect4Resp.body().contains('Connect 4')
+        pebbleResp.statusCode() == 404
+        faviconResp.statusCode() == 302
+        faviconResp.headers().firstValue('location').get().endsWith('/images/srsico.png')
+
+        cleanup:
+        app?.stop()
+    }
+}
