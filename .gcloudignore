@@ -1,0 +1,8 @@
+# Only upload app.yaml and the runnable fat JAR built by `./gradlew shadowJar`.
+*
+!app.yaml
+!build/
+build/*
+!build/libs/
+build/libs/*
+!build/libs/nnfplive-all.jar
