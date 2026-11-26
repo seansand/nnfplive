@@ -1,19 +1,34 @@
 package com.uwalumni.seansand.nnfp
 
 import groovy.xml.XmlSlurper
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
 class NnfpService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(NnfpService)
+
     static final String DEFAULT_PICKS_URL = 'https://www.dropbox.com/s/i9tomzuiummmpwt/picks.txt?dl=1&'
+    static final int MFL_MAX_ATTEMPTS = 10
 
     private final HttpFetcher httpFetcher
+    private final EspnScoreboardService espnService
     private final Random random = new Random()
 
-    NnfpService(HttpFetcher httpFetcher = new HttpFetcher()) {
+    NnfpService() {
+        this(new HttpFetcher())
+    }
+
+    NnfpService(HttpFetcher httpFetcher) {
+        this(httpFetcher, new EspnScoreboardService(httpFetcher))
+    }
+
+    NnfpService(HttpFetcher httpFetcher, EspnScoreboardService espnService) {
         this.httpFetcher = httpFetcher
+        this.espnService = espnService
     }
 
     RequestModel loadNnfp(Integer year = Constants.currentSeasonYear()) {
@@ -38,65 +53,96 @@ class NnfpService {
         request.picksTxt = response.text
         request.grid = convertToMapOfMaps(response.text)
 
-        String newestText = getNewestMflUrlResponse(week, year)
-        request.mflXml = newestText
-
         Map<String, Double> oddsMap = [:]
         Map<String, String> oppsMap = [:]
+        Map<String, Map<String, Object>> mfl = new LinkedHashMap<>()
+
+        // 1. MFL: full week's schedule + point spreads. One good response is enough now.
+        String mflText = fetchMflSchedule(week, year)
+        if (mflText != null) {
+            mfl = convertXmlToJson(mflText, oddsMap, oppsMap)
+        }
+
+        // 2. ESPN: current scores and live win probability. Overrides MFL wherever it has the game.
+        Map<String, Map<String, Object>> espn = espnService.fetchWeek(year, Integer.parseInt(week))
+
+        if (mflText == null && espn.isEmpty()) {
+            throw new RuntimeException("Could not get schedule for week ${week}: MFL failed " +
+                    "${MFL_MAX_ATTEMPTS} times and ESPN had no data for that week.")
+        }
+
+        mergeEspn(mfl, espn, oddsMap, oppsMap, mflText == null)
+
+        request.mflXml = mflText ?: ''
         request.oddsMap = oddsMap
         request.oppsMap = oppsMap
-        request.mfl = convertXmlToJson(newestText, oddsMap, oppsMap)
-
+        request.mfl = mfl
         return request
     }
 
-    String getNewestMflUrlResponse(String week, int year) {
-        List<String> responseTexts = []
-        String uString = ''
-
-        final int ATTEMPTS = 100
-        final int SUCCESSES = 10
-
-        int i
-        for (i = 0; i < ATTEMPTS; ++i) {
-            long r = System.nanoTime()
-            uString = "https://api.myfantasyleague.com/${year}/export?TYPE=nflSchedule&L=&W=${week}&whatever=${r}"
-            def thisResponse = httpFetcher.get(uString)
-
-            if (thisResponse.responseCode == 200 && thisResponse.text != null) {
-                responseTexts << thisResponse.text
-                if (responseTexts.size() >= SUCCESSES) {
-                    break
+    /**
+     * Calls the MFL nflSchedule export until the first usable response (max MFL_MAX_ATTEMPTS).
+     * Returns null if every attempt fails.
+     */
+    String fetchMflSchedule(String week, int year) {
+        for (int i = 0; i < MFL_MAX_ATTEMPTS; ++i) {
+            String uString = "https://api.myfantasyleague.com/${year}/export?TYPE=nflSchedule&L=&W=${week}&whatever=${System.nanoTime()}"
+            try {
+                def r = httpFetcher.get(uString)
+                if (r.responseCode == 200 && r.text && isValidSchedule(r.text)) {
+                    return r.text
                 }
+                LOG.warn("MFL attempt ${i + 1} unusable (HTTP ${r.responseCode})")
+            } catch (Exception e) {
+                LOG.warn("MFL attempt ${i + 1} failed: ${e.message}")
             }
         }
-
-        if (i == ATTEMPTS) {
-            throw new RuntimeException("Could not get good response from ${uString} after ${ATTEMPTS} tries.")
-        }
-
-        List<Integer> trs = []
-        (0..<SUCCESSES).each { int idx ->
-            trs[idx] = timeRemaining(responseTexts[idx])
-        }
-
-        int minVal = trs.min()
-        for (int j = 0; j < SUCCESSES; ++j) {
-            if (trs[j] == minVal) {
-                return responseTexts[j]
-            }
-        }
-        return responseTexts[0]
+        LOG.warn("MFL failed ${MFL_MAX_ATTEMPTS} times for week ${week}")
+        return null
     }
 
-    Integer timeRemaining(String text) {
+    static boolean isValidSchedule(String text) {
         try {
             def nflSchedule = new XmlSlurper().parseText(text)
-            Integer totalTimeRemaining = 0
-            nflSchedule.matchup.each { totalTimeRemaining += normalizeScore(it.@gameSecondsRemaining) }
-            return totalTimeRemaining
+            return nflSchedule.matchup.size() > 0
         } catch (Exception e) {
-            return 99999
+            return false
+        }
+    }
+
+    /**
+     * ESPN data replaces MFL data for any game ESPN reports as in progress or final.
+     * Games that haven't started keep MFL data (and MFL's spread), unless MFL failed
+     * entirely, in which case every ESPN game is used and spreads come from ESPN's odds.
+     */
+    static void mergeEspn(Map<String, Map<String, Object>> mfl,
+                          Map<String, Map<String, Object>> espn,
+                          Map<String, Double> oddsMap,
+                          Map<String, String> oppsMap,
+                          boolean espnOnly) {
+        espn.each { String team, Map<String, Object> e ->
+            boolean live = e.state in ['in', 'post']
+            if (!live && !espnOnly && mfl.containsKey(team)) {
+                return
+            }
+
+            Map<String, Object> t = mfl.computeIfAbsent(team) { new LinkedHashMap<String, Object>() }
+            t.score = e.score
+            t.oppScore = e.oppScore
+            t.opp = e.opp
+            t.home = e.home
+            t.remaining = e.remaining
+            t.source = 'espn'
+            if (e.winProb != null) {
+                t.winProb = e.winProb
+            } else {
+                t.remove('winProb')
+            }
+
+            oppsMap.putIfAbsent(team, e.opp as String)
+            if (e.spread != null) {
+                oddsMap.putIfAbsent(team, e.spread as Double)
+            }
         }
     }
 

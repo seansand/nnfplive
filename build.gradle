@@ -29,6 +29,7 @@ dependencies {
     implementation 'org.slf4j:slf4j-simple:2.0.16'
 
     testImplementation 'org.spockframework:spock-core:2.3-groovy-4.0'
+    testImplementation 'org.openjdk.nashorn:nashorn-core:15.4'   // runs example.js in tests
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

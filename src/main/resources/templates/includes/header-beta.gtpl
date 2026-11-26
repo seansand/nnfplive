@@ -15,11 +15,11 @@
         <link rel="icon" href="/images/gaelyk-small-favicon.png" type="image/png">
 
         <!-- srs change these -->        
-        <link rel="stylesheet" type="text/css" href="/css/main.css"/>
-        <script type="text/javascript" src="/js/jquery-1.7.2.min.js"></script>
-        <script type="text/javascript" src="/js/utility.js"></script>
-        <script type="text/javascript" src="/js/json2.js"></script>
-        <script type="text/javascript" src="/js/example.js"></script>
+        <link rel="stylesheet" type="text/css" href="/css/main.css?v=2026112501"/>
+        <script type="text/javascript" src="/js/jquery-1.7.2.min.js?v=2026112501"></script>
+        <script type="text/javascript" src="/js/utility.js?v=2026112501"></script>
+        <script type="text/javascript" src="/js/json2.js?v=2026112501"></script>
+        <script type="text/javascript" src="/js/example.js?v=2026112501"></script>
     
     </head>
     

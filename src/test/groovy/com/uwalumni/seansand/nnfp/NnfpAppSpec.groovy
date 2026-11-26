@@ -52,16 +52,96 @@ txt text/plain
         }
     }
 
-    def "NnfpService parses picks, chooses freshest MFL XML, and maps teams/odds"() {
+    static final String SAMPLE_ESPN_WK5_JSON = '''{
+  "season": { "year": 2026, "type": 2 },
+  "week": { "number": 5 },
+  "events": [
+    {
+      "competitions": [
+        {
+          "status": { "type": { "state": "in" }, "period": 3, "clock": 300 },
+          "competitors": [
+            { "homeAway": "home", "team": { "abbreviation": "NE" },  "score": "7" },
+            { "homeAway": "away", "team": { "abbreviation": "BUF" }, "score": "14" }
+          ],
+          "situation": {
+            "lastPlay": {
+              "probability": { "homeWinPercentage": 0.25, "awayWinPercentage": 0.75 }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "competitions": [
+        {
+          "status": { "type": { "state": "pre" }, "period": 0, "clock": 0 },
+          "competitors": [
+            { "homeAway": "home", "team": { "abbreviation": "SF" },  "score": "0" },
+            { "homeAway": "away", "team": { "abbreviation": "MIA" }, "score": "0" }
+          ],
+          "odds": [ { "spread": 2.5 } ]
+        }
+      ]
+    }
+  ]
+}'''
+
+    def "NnfpService stops after first MFL success and merges ESPN over stale MFL data"() {
         given:
         int mflCall = 0
         HttpFetcher stubFetcher = fakeFetcher { String url ->
             if (url.contains('picks.txt')) {
                 return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
             }
+            if (url.contains('site.web.api.espn.com')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_ESPN_WK5_JSON)
+            }
             mflCall++
-            String xml = (mflCall == 4) ? SAMPLE_MFL_XML_NEWER : SAMPLE_MFL_XML_OLDER
-            return new HttpFetcher.HttpResult(responseCode: 200, text: xml)
+            if (mflCall == 1) {
+                return new HttpFetcher.HttpResult(responseCode: 500, text: 'error')
+            }
+            return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_MFL_XML_OLDER)
+        }
+        NnfpService service = new NnfpService(stubFetcher)
+
+        when:
+        RequestModel model = service.loadNnfp(2026)
+
+        then: 'stops after the first successful MFL response'
+        mflCall == 2
+        model.week == '5'
+        model.picksTxt.contains('NNFP Week (5)')
+        model.grid['RAJIV']['BUF'] == '3'
+        model.grid['SEAN']['NE'] == '12'
+
+        and: 'ESPN overrides BUF vs NE with live score, remaining seconds, and winProb'
+        model.mfl['BUF']['score'] == 14
+        model.mfl['BUF']['oppScore'] == 7
+        model.mfl['BUF']['remaining'] == 1200
+        model.mfl['BUF']['source'] == 'espn'
+        Math.abs((model.mfl['BUF']['winProb'] as double) - 0.75d) < 1e-9
+        Math.abs((model.mfl['NE']['winProb'] as double) - 0.25d) < 1e-9
+
+        and: 'pre-game MIA vs SF keeps MFL data and MFL spreads remain intact'
+        model.mfl['MIA']['remaining'] == 3600
+        model.mfl['MIA']['source'] == null
+        model.oddsMap['MIA'] == -2.5d
+        model.oddsMap['SF'] == 2.5d
+    }
+
+    def "NnfpService renders from ESPN alone if all MFL attempts fail"() {
+        given:
+        int mflCall = 0
+        HttpFetcher stubFetcher = fakeFetcher { String url ->
+            if (url.contains('picks.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
+            }
+            if (url.contains('site.web.api.espn.com')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_ESPN_WK5_JSON)
+            }
+            mflCall++
+            return new HttpFetcher.HttpResult(responseCode: 500, text: 'down')
         }
         NnfpService service = new NnfpService(stubFetcher)
 
@@ -69,15 +149,36 @@ txt text/plain
         RequestModel model = service.loadNnfp(2026)
 
         then:
-        model.week == '5'
-        model.picksTxt.contains('NNFP Week (5)')
-        model.grid['RAJIV']['BUF'] == '3'
-        model.grid['SEAN']['NE'] == '12'
+        mflCall == NnfpService.MFL_MAX_ATTEMPTS
+        model.mfl['BUF']['score'] == 14
+        model.mfl['SF']['remaining'] == 3600
+        model.oddsMap['SF'] == 2.5d
+        model.oddsMap['MIA'] == -2.5d
+    }
+
+    def "NnfpService ignores ESPN when ESPN is unavailable or on a different week"() {
+        given:
+        String wrongWeekEspn = SAMPLE_ESPN_WK5_JSON.replace('"number": 5', '"number": 6')
+        HttpFetcher stubFetcher = fakeFetcher { String url ->
+            if (url.contains('picks.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
+            }
+            if (url.contains('site.web.api.espn.com')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: wrongWeekEspn)
+            }
+            return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_MFL_XML_NEWER)
+        }
+        NnfpService service = new NnfpService(stubFetcher)
+
+        when:
+        RequestModel model = service.loadNnfp(2026)
+
+        then:
         model.mfl['NE']['score'] == 17
         model.mfl['BUF']['opp'] == 'NE'
+        model.mfl['BUF']['source'] == null
         model.oddsMap['NE'] == 3.5d
         model.oddsMap['BUF'] == -3.5d
-        model.mflXml.contains('gameSecondsRemaining="0"')
     }
 
     def "SpreadService formats matchups and ranks by spread"() {
@@ -144,6 +245,9 @@ txt text/plain
         HttpFetcher stubFetcher = fakeFetcher { String url ->
             if (url.contains('picks.txt')) {
                 return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
+            }
+            if (url.contains('site.web.api.espn.com')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_ESPN_WK5_JSON)
             }
             if (url.contains('webmapping.txt')) {
                 return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_WEBMAPPING, bytes: SAMPLE_WEBMAPPING.bytes)

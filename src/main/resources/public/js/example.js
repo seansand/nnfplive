@@ -3,7 +3,7 @@ var reloading;
 function checkReloading() 
 {
     if (window.location.hash=="#autorefresh") {
-        reloading=setTimeout("window.location.reload();", 300000);  //setting back to 5 min to reduce cost
+        reloading=setTimeout("window.location.reload();", 120000);  //was 5 minutes, going to try 2 minutes instead
         document.getElementById("reloadCB").checked=true;
     }
 }
@@ -12,7 +12,7 @@ function toggleAutoRefresh(cb)
 {
     if (cb.checked) {
         window.location.replace("#autorefresh");
-        reloading=setTimeout("window.location.reload();", 300000);  //setting back to 5 min to reduce cost
+        reloading=setTimeout("window.location.reload();", 120000);  //was 5 minutes, going to try 2 minutes instead
     } else {
         window.location.replace("#");
         clearTimeout(reloading);
@@ -378,7 +378,7 @@ function displayNflProjections(projections, mfl, resultsMap)
 		"<TD ateamn=" + awayTeam + " hteamn=" + homeTeam + " align=center bgcolor='#A0A0D0'><SPAN class='normalfont'><nobr>&nbsp;"   //done grayblue
 	 
 	 nflStringArray[nflStringArray.length] = tdString +
-         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;(Tie)&nbsp;</nobr></SPAN></TD>"; 
+         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;Final/Tie&nbsp;</nobr></SPAN></TD>"; 
 		 
    }
    
@@ -387,10 +387,12 @@ function displayNflProjections(projections, mfl, resultsMap)
    
    for (team in winners)
    {
-      if (winners[team] / reps > 0.5 || (winners[team] / reps == 0.5 && mfl[team].home == 1))
+      // Prefer ESPN's exact win probability; fall back to the simulated percentage
+      var teamPct = (typeof mfl[team].winProb === 'number') ? mfl[team].winProb : winners[team] / reps;
+      if (teamPct > 0.5 || (teamPct == 0.5 && mfl[team].home == 1))
       {
          var opp = mfl[team].opp;
-         var percentage = Math.round(100 * winners[team] / reps);
+         var percentage = Math.round(100 * teamPct);
          var home = (1 == mfl[team].home);
          var homeTeam = home ? team : mfl[team].opp;
          var awayTeam = home ? mfl[team].opp : team;
@@ -794,6 +796,17 @@ function getProjection(odds, mfl, unknown, overallWinnerCountMap, overallLoserCo
          var oppScore = mfl[team].oppScore;
          var remaining = mfl[team].remaining;
          var spread = odds[team]
+         var winProb = mfl[team].winProb;   // ESPN live win probability for this team (0..1), if present
+         var teamIsWinner;
+
+         if (typeof winProb === 'number')
+         {
+            // ESPN already gives each team's chance of winning; no need to simulate it
+            teamIsWinner = Math.random() < winProb;
+         }
+         else
+         {
+         // No ESPN probability: project from spread, score, and time remaining (Gaussian model)
 
          if (spread === undefined)  //this happens when the odds are missing...assume 50/50 then
          {
@@ -834,7 +847,8 @@ function getProjection(odds, mfl, unknown, overallWinnerCountMap, overallLoserCo
          }
          
          
-         var teamIsWinner = teamScore > oppScore + adjustedGametimeSpread;
+         teamIsWinner = teamScore > oppScore + adjustedGametimeSpread;
+         }  // end Gaussian projection
          
          if (teamIsWinner)
          {
