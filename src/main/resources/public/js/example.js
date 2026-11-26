@@ -28,15 +28,10 @@ function onDocumentLoad()
 
    var resultsMap = getCurrentNflResults(mflObj);
 
-   colorTheDocumentGrid(resultsMap, "winners", "Green");
-   colorTheDocumentGrid(resultsMap, "losers", "Red");
-   colorTheDocumentGrid(resultsMap, "ties", "Blue");
-   
-   $(".matchup").html(function(index, currentContent) {
-      return currentContent + "&nbsp;";  //add breaking space to end, see if that helps mobile margin
-   })
+   colorTheDocumentGrid(resultsMap, "winners", "pick-win");
+   colorTheDocumentGrid(resultsMap, "losers", "pick-loss");
+   colorTheDocumentGrid(resultsMap, "ties", "pick-tie");
 
-   
    var projectedLosers = [];
    
    var playerScoreArray = 
@@ -54,45 +49,13 @@ function onDocumentLoad()
    }     
    displayNflProjections(projections, mflObj, resultsMap);   // always display now.
 
-   replaceHyphens();
- 
    checkReloading(); 
-   
-   // Adds yellow-orange highlighting
-   $( ".projection" ).hover(
-       function() {
-           $(this).css("background-color", "#ffd366");
-       }, 
-       function() {
-           $(this).css("background-color", "white");
-       }
-    );
     
    $( ".projection" ).click(
        function() {
            alertInfo();
        }
     ); 
-    
-   var matchupGridWidth = $(".matchup").width();
-
-   // Make sure result table is not too small
-   // (Seems to only happen for some mobile browsers?)
-   if (matchupGridWidth > $( "table.result").width()) {
-      $( "table.result").width(matchupGridWidth);
-      
-      if ($("table.result").height() < matchupGridWidth / 15)
-         $("table.result").height(matchupGridWidth / 15);
-   } 
-
-   // Make sure NFL projection table is not too small
-   // It should be at least as large as matchup (should be larger)
-   if (matchupGridWidth > $( "table.thin").width()) {
-      $( "table.thin").width(matchupGridWidth);
-      
-      if ($("table.thin").height() < matchupGridWidth / 5)
-         $("table.thin").height(matchupGridWidth / 5);
-   }
 }
 
 function replaceHyphens() {
@@ -133,7 +96,7 @@ function displayKeyMatchups(projections, mfl)
       var keyMatchup = keyMatchupsArray[i];
       var matchesLeft = keyMatchup.order.length;
       
-      var html = "<FONT class='tinyfont'>";
+      var html = "";
       
       for (var j = 0; j < Math.min(MAX_MATCHUP_DISPLAY, matchesLeft); ++j)   //display no more than 10
       {
@@ -142,23 +105,23 @@ function displayKeyMatchups(projections, mfl)
 
          if (teamObj.clinches)
          {
-            html += "<FONT class='tinyfont' COLOR=Green><B>" + make6(teamName + ":$$") + "&nbsp; </B></FONT>";
+            html += "<span class='km-pill is-clinch'>" + teamName + ":$$</span>";
          }
          if (teamObj.mustWin)
          {
-            html += "<FONT class='tinyfont' COLOR=Red><B>" + make6(teamName + ":MW") + "&nbsp; </B></FONT>";
+            html += "<span class='km-pill is-mustwin'>" + teamName + ":MW</span>";
          }
          else if (!teamObj.clinches && teamObj.aboveAverage >= 10)
          {
-            html += make6(teamName + "+" + teamObj.aboveAverage) + "&nbsp; ";
+            html += "<span class='km-pill'>" + teamName + "+" + teamObj.aboveAverage + "</span>";
          }
       }
-      
-      html += '</FONT></nobr>';
 
       // now replace HTML
-      var projHtml = document.getElementById(keyMatchup.player + "proj").innerHTML;
-      document.getElementById(keyMatchup.player + "proj").innerHTML = projHtml + html;
+      var target = document.getElementById(keyMatchup.player + "matchups");
+      if (target) {
+         target.innerHTML = html;
+      }
    }
 }
 
@@ -329,69 +292,49 @@ function displayNflScores(awayTeam, awayScore, homeTeam, homeScore, remaining)
 
 function displayNflProjections(projections, mfl, resultsMap)
 {
-   //resultsMap only used for displaying scores of completed games	
-	
-   var nflString = "<HR color='white'>"
-      // "<P>NFL game projections:<span class='bigfont'>&nbsp;</span><BR>";
    var reps = getReps();
-   
    var winners = projections.overallNflWinners;
-   
    var nflStringArray = [];
 
    // display completed games - winners
-   
-   
    for (var i = 0, len = resultsMap.winners.length; i < len; i++)
    {
 	 var team = resultsMap.winners[i];  
-	   
-	 var opp = mfl[team].opp;
 	 var home = (1 == mfl[team].home);
 	 var homeTeam = home ? team : mfl[team].opp;
 	 var awayTeam = home ? mfl[team].opp : team;
 	 var homeScore = home ? mfl[team].score : mfl[team].oppScore;
 	 var awayScore = home ? mfl[team].oppScore : mfl[team].score;
 	 
-	 var tdString = 
-		"<TD ateamn=" + awayTeam + " hteamn=" + homeTeam + " align=center bgcolor='#B0B0B0'><SPAN class='normalfont'><nobr>&nbsp;"   //done dkgray
-
- 	 nflStringArray[nflStringArray.length] = tdString +
-         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;Final&nbsp;</nobr></SPAN></TD>"; 
-	
+	 var card = "<div class='nfl-card is-final' ateamn=" + awayTeam + " hteamn=" + homeTeam + " >" +
+         "<div class='nfl-score'>" + displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "</div>" +
+         "<div class='nfl-meta'>Final</div></div>";
+ 	 nflStringArray[nflStringArray.length] = card;
    }
    
    // display completed games - ties
-   
    for (var i = 0, len = resultsMap.ties.length; i < len; i+=2)
    {
 	 var team = resultsMap.ties[i];  
-	   
-	 var opp = mfl[team].opp;
 	 var home = (1 == mfl[team].home);
 	 var homeTeam = home ? team : mfl[team].opp;
 	 var awayTeam = home ? mfl[team].opp : team;
 	 var homeScore = home ? mfl[team].score : mfl[team].oppScore;
 	 var awayScore = home ? mfl[team].oppScore : mfl[team].score;
 	 
-	 var tdString = 
-		"<TD ateamn=" + awayTeam + " hteamn=" + homeTeam + " align=center bgcolor='#A0A0D0'><SPAN class='normalfont'><nobr>&nbsp;"   //done grayblue
-	 
-	 nflStringArray[nflStringArray.length] = tdString +
-         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;Final/Tie&nbsp;</nobr></SPAN></TD>"; 
-		 
+	 var card = "<div class='nfl-card is-tie' ateamn=" + awayTeam + " hteamn=" + homeTeam + " >" +
+         "<div class='nfl-score'>" + displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "</div>" +
+         "<div class='nfl-meta'>Final/Tie</div></div>";
+	 nflStringArray[nflStringArray.length] = card;
    }
    
-   
    // display uncompleted games
-   
    for (team in winners)
    {
       // Prefer ESPN's exact win probability; fall back to the simulated percentage
       var teamPct = (typeof mfl[team].winProb === 'number') ? mfl[team].winProb : winners[team] / reps;
       if (teamPct > 0.5 || (teamPct == 0.5 && mfl[team].home == 1))
       {
-         var opp = mfl[team].opp;
          var percentage = Math.round(100 * teamPct);
          var home = (1 == mfl[team].home);
          var homeTeam = home ? team : mfl[team].opp;
@@ -399,43 +342,22 @@ function displayNflProjections(projections, mfl, resultsMap)
          var homeScore = home ? mfl[team].score : mfl[team].oppScore;
          var awayScore = home ? mfl[team].oppScore : mfl[team].score;
          
-         var tdString = mfl[team].remaining >= 3600 || mfl[team].remaining <= 0 ?
-            "<TD ateamn=" + awayTeam + " hteamn=" + homeTeam + " align=center bgcolor='#E0E0E0'><SPAN class='normalfont'><nobr>&nbsp;" :          //not in progress gray
-            "<TD ateamn=" + awayTeam + " hteamn=" + homeTeam + " align=center bgcolor='#FFFFEE'><SPAN class='normalfont'><nobr>&nbsp;";           //in progress yellow
-         
-         nflStringArray[nflStringArray.length] = tdString +
-         displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "&nbsp;</nobr><BR><nobr>&nbsp;" +
-         displayTimeRemaining(mfl[team].remaining, awayScore, homeScore) + 
-         team + " " + percentage + "%&nbsp;</nobr></SPAN></TD>"; 
-		 
-		 
+         var isUpcoming = mfl[team].remaining >= 3600 || mfl[team].remaining <= 0;
+         var stateClass = isUpcoming ? "is-upcoming" : "is-live";
+         var liveDot = isUpcoming ? "" : "<span class='live-dot'></span>";
+         var clockText = displayTimeRemaining(mfl[team].remaining, awayScore, homeScore).replace(/&nbsp;/g, "").trim();
+         var metaText = (clockText ? clockText + " &middot; " : "") + team + " " + percentage + "%";
+
+         var card = "<div class='nfl-card " + stateClass + "' ateamn=" + awayTeam + " hteamn=" + homeTeam + " >" +
+            "<div class='nfl-score'>" + displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "</div>" +
+            "<div class='nfl-meta'>" + liveDot + metaText + "</div></div>";
+         nflStringArray[nflStringArray.length] = card;
       }    
    }
    
-   //nflStringArray.sort();
    nflStringArray = sortInGridOrder(nflStringArray);
    
-   nflString += "<P><TABLE class='thin'><TR>";
-   var column = 0;
-   var first = true;
-   
-   for (var i = 0; i < nflStringArray.length; ++i)
-   {
-      first = false;
-      nflString += nflStringArray[i];
-      if (column++ % 4 == 3)     // was % 5 == 4
-      {
-         nflString += "</TR><TR>";
-      }
-      
-   }
-   nflString += "</TR></TABLE>";
-   
-   //Add spaces to the bottom so that the page has a small right margin for mobile
-   for (var s = 0; s < 71; s++) {
-      nflString += '&nbsp;';
-   }
-     
+   var nflString = "<div class='nfl-grid'>" + nflStringArray.join("") + "</div>";
    document.getElementById('jsNflProjectionsGoHere').innerHTML = nflString;
 }
 
@@ -493,11 +415,8 @@ function sortInGridOrder(stringArray)
 
 function getCorrectOrderFromBody()
 {
-   var startIndex = document.body.innerHTML.indexOf("---&nbsp;");
-   var endIndex = document.body.innerHTML.indexOf("jsResultsGoHere");
-
-   var correctOrderString = document.body.innerHTML.substring(startIndex, endIndex);
-   return correctOrderString;
+   var picksEl = document.getElementById("picks");
+   return picksEl ? picksEl.innerHTML : document.body.innerHTML;
 }
 
 
@@ -520,15 +439,10 @@ function alertInfo()
 
 function displayProjections(projections)
 {
-   var projectionString = '<P>';
-   /*
-   var projectionString = 
-      "<P><NOBR>Projections are based on point spreads and current game scores. " +
-         //"<input type='button' value='Info' onClick='alertInfo();'>" + 
-         '<a href="javascript:alertInfo();">' +
-         '<img class="projection" height=12 width=12 alt="info" src="img/info.png" />' +
-         "</a></NOBR><BR>";
-   */      
+   var projectionString = "<div class='projections-card'>" +
+      "<div class='section-header'><span class='section-title'>Win Projections</span>" +
+      "<button type='button' class='info-btn' title='How projections work' onclick='alertInfo()'>?</button></div>" +
+      "<div class='proj-list'>";
    var reps = getReps();
    
    $.map(projections.playerWinsArray, function(item) {
@@ -536,26 +450,19 @@ function displayProjections(projections)
       var wins = getOnlyVal(item);
       
       if (wins > 0) {    // causes players with no wins to disappear
-      
          var percentage = Math.round(100 * wins / reps);
-         
-         var proj = player + " wins <B>" + percentage + "%</B> ";
-
-         while (proj.length < 24)
-         {
-            proj += "#";
-         }
-         proj = replaceAll(proj, "#", "&nbsp;");
-         proj += "<span class='bigfont'>&nbsp;</span>";
-         
-         projectionString += "<BR><NOBR>" + "<SPAN class='projection' id = '" + player + "proj'>" 
-                             + proj + "</SPAN>";
+         projectionString += "<div class='proj-row projection' id='" + player + "proj'>" +
+            "<div class='proj-summary'>" +
+            "<span class='proj-player'>" + player + "</span>" +
+            "<div class='proj-bar'><div class='proj-bar-fill' style='width:" + percentage + "%'></div></div>" +
+            "<span class='proj-pct'>" + percentage + "%</span>" +
+            "</div>" +
+            "<div class='proj-matchups' id='" + player + "matchups'></div>" +
+            "</div>";
       }
-      
    });
 
-   projectionString += "</P>";
-   
+   projectionString += "</div></div>";
    document.getElementById('jsProjectionsGoHere').innerHTML = projectionString;
 }
 
@@ -736,23 +643,7 @@ function displayCurrentScoresHorizontalOLD(playerScoreArray, unknownTeams)
 
 function displayCurrentScoresHorizontal(playerScoreArray, unknownTeams)
 {
-   var resultsString = "";
-   /*
-   var resultsString = "<P><NOBR><SPAN class='normalfont'>";
-   if (unknownTeams.length == 0)
-      resultsString += "Results complete.";
-   else if (unknownTeams.length == 2) {
-      resultsString += 'One game not yet determined. ';
-      resultsString += '<a href="javascript:alertInfo();"><img class="projection" height=12 width=12 alt="info" src="img/info.png" /></a>&nbsp;';
-      resultsString += '&nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
-   }
-   else {
-      resultsString += (unknownTeams.length / 2) + ' games not yet determined. ';
-      resultsString += '<a href="javascript:alertInfo();"><img class="projection" height=12 width=12 alt="info" src="img/info.png" /></a>&nbsp;';
-      resultsString += '&nbsp;Auto-refresh: <input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB">';
-   }
-   */
-   resultsString += "<P><TABLE class='result'><TR>";
+   var resultsString = "<div class='score-strip'>";
    
    var winnerScore = -1;
    if (unknownTeams.length === 0) {  // games are done, find lowest (best) score
@@ -762,20 +653,15 @@ function displayCurrentScoresHorizontal(playerScoreArray, unknownTeams)
    }
    
    $.map(playerScoreArray, function(playerScorePair) {
-      if (getOnlyVal(playerScorePair) === winnerScore)
-         resultsString += '<TD BGCOLOR="#AAFFAA" ';
-      else 
-         resultsString += '<TD BGCOLOR=WHITE ';
-       
-      resultsString += "ALIGN=CENTER><SPAN CLASS='normalfont'>" + getOnlyKey(playerScorePair) + "<BR><B>" + getOnlyVal(playerScorePair) + "</B></SPAN></TD>"    
+      var isLeader = getOnlyVal(playerScorePair) === winnerScore;
+      resultsString += "<div class='score-card" + (isLeader ? " is-leader" : "") + "'>" +
+         "<div class='score-player'>" + getOnlyKey(playerScorePair) + "</div>" +
+         "<div class='score-value'>" + getOnlyVal(playerScorePair) + "</div>" +
+         "</div>";
    });
    
-   resultsString += "</TR></TABLE>";
-   
-   resultsString += "</P>",
-   
+   resultsString += "</div>";
    document.getElementById('jsResultsGoHere').innerHTML = resultsString;
-
 }
 
 // function in: unknown, grid, returns array of random losers
@@ -920,15 +806,11 @@ function getNnfpWinner(grid, winners, losers, ties, projectedLosers)
 }
 
 
-function colorTheDocumentGrid(resultsMap, array, color)
+function colorTheDocumentGrid(resultsMap, array, cssClass)
 {
    $.map(resultsMap[array], function(teamName) {
-    
-      $(".matchup").html(function(index, currentContent) {
-            return replaceAll(currentContent, teamName + "&nbsp;", 
-                              '<B><FONT COLOR=' + color + '>' + teamName + '&nbsp;</FONT></B>')
-         })
-      })
+      $('#picks td[data-team="' + teamName + '"]').addClass(cssClass);
+   });
 }
 
 function getReps()
