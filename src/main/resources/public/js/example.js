@@ -46,6 +46,8 @@ function onDocumentLoad()
    {
       displayProjections(projections);
       displayKeyMatchups(projections, mflObj);
+      trimOverflowingPills();
+      $(window).resize(trimOverflowingPills);
    }     
    displayNflProjections(projections, mflObj, resultsMap);   // always display now.
 
@@ -105,15 +107,16 @@ function displayKeyMatchups(projections, mfl)
 
          if (teamObj.clinches)
          {
-            html += "<span class='km-pill is-clinch'>" + teamName + ":$$</span>";
+            html += "<span class='km-pill is-clinch' title='Clinches the week'>" + teamName + ":$$</span>";
          }
          if (teamObj.mustWin)
          {
-            html += "<span class='km-pill is-mustwin'>" + teamName + ":MW</span>";
+            html += "<span class='km-pill is-mustwin' title='Must-win to avoid elimination'>" + teamName + ":MW</span>";
          }
          else if (!teamObj.clinches && teamObj.aboveAverage >= 10)
          {
-            html += "<span class='km-pill'>" + teamName + "+" + teamObj.aboveAverage + "</span>";
+            var tierClass = teamObj.aboveAverage >= 30 ? " is-high" : (teamObj.aboveAverage >= 20 ? " is-med" : "");
+            html += "<span class='km-pill" + tierClass + "' title='" + teamName + " +" + teamObj.aboveAverage + "%'>" + teamName + "</span>";
          }
       }
 
@@ -123,6 +126,23 @@ function displayKeyMatchups(projections, mfl)
          target.innerHTML = html;
       }
    }
+}
+
+function trimOverflowingPills()
+{
+   $(".proj-matchups").each(function() {
+      var box = this;
+      var pills = box.querySelectorAll(".km-pill");
+      for (var i = 0; i < pills.length; ++i) {
+         pills[i].style.display = "";
+      }
+      var maxRight = box.getBoundingClientRect().right;
+      for (var i = 0; i < pills.length; ++i) {
+         if (pills[i].getBoundingClientRect().right > maxRight + 1) {
+            pills[i].style.display = "none";
+         }
+      }
+   });
 }
 
 
@@ -422,19 +442,38 @@ function getCorrectOrderFromBody()
 
 function alertInfo()
 {
-   alert("Winning percentage projections:\n\nThe teams and values to the right of each percentage projection are an indicator of the teams that the " +
-         'player needs to win in order to win this week of NNFP. The number that ' +
-         "appears is the difference in percentage, above the team's actual win percentage, " +
+   var dialog = document.getElementById("infoDialog");
+   if (dialog && typeof dialog.showModal === "function") {
+      if (!dialog.dataset.backdropWired) {
+         dialog.addEventListener("click", function(e) {
+            if (e.target === dialog) {
+               dialog.close();
+            }
+         });
+         dialog.dataset.backdropWired = "1";
+      }
+      dialog.showModal();
+      return;
+   }
+   alert("Winning percentage projections:\n\nThe teams and hovertext values to the right of each percentage projection are an indicator of the team victories " +
+         "the player needs in order to win the NNFP week. The hovertext number " +
+         "is the difference in percentage, above the team's actual win percentage, " +
          "in a player's total win set. The higher the number, the better " +
          "the win would be for the player.\n\n" +
-         'For example, if GB is playing MIN and if "GB+30" appears, ' +
-         "and GB's current win percentage is 50%, that means GB wins in 80% of that " +
-         "player's possible NNFP victories. Thus it would be preferable to that player " +
-         "that GB win and not MIN.\n\n" +
-         'In place of a number value:\n' +
-         '  "$$" indicates a win will clinch the week.\n' +
-         '  "MW" indicates a must-win game to avoid elimination.');
-         
+         'For example, if GB is playing MIN and if the GB hovertext is "+30%", ' +
+         "and GB's actual current win percentage is 50%, that means GB wins in 80% of that " +
+         "player's possible NNFP victories. Thus that player should root for GB and not MIN.\n\n" +
+         'The hovertext is replaced by:\n' +
+         '  "$$" when a win will clinch the week.\n' +
+         '  "MW" when the game is a must-win to avoid elimination.');
+}
+
+function closeInfoDialog()
+{
+   var dialog = document.getElementById("infoDialog");
+   if (dialog && dialog.open) {
+      dialog.close();
+   }
 }
 
 function displayProjections(projections)

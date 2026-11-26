@@ -49,8 +49,26 @@
 </section>
 
 <section id="jsResultsGoHere" class="nnfp-section"></section>
-<section id="jsProjectionsGoHere" class="nnfp-section"></section>
-<section id="jsNflProjectionsGoHere" class="nnfp-section"></section>
+<div class="lower-grid">
+   <section id="jsProjectionsGoHere" class="nnfp-section"></section>
+   <section id="jsNflProjectionsGoHere" class="nnfp-section"></section>
+</div>
+
+<dialog id="infoDialog" class="info-dialog" aria-labelledby="infoDialogTitle">
+   <div class="info-dialog-header">
+      <h2 id="infoDialogTitle" class="info-dialog-title">Winning Percentage Projections</h2>
+      <button type="button" class="info-close-btn" onclick="closeInfoDialog()" aria-label="Close">&times;</button>
+   </div>
+   <div class="info-dialog-body">
+      <p>The teams and hovertext values to the right of each percentage projection indicate the team victories the player needs to win the NNFP week.</p>
+      <p>The hovertext number is the difference in percentage, above the team's actual win percentage, in a player's total win set. The higher the number, the better that win is for the player.</p>
+      <p>For example, if <strong>GB</strong> is playing <strong>MIN</strong>, the GB hovertext is <strong>+30%</strong>, and GB's current win percentage is 50%, GB wins in 80% of that player's possible NNFP victories&mdash;so that player should root for GB, not MIN.</p>
+      <ul class="info-legend">
+         <li><span class="km-pill is-clinch">&#36;&#36;</span><span>A win will clinch the week.</span></li>
+         <li><span class="km-pill is-mustwin">MW</span><span>Must-win game to avoid elimination.</span></li>
+      </ul>
+   </div>
+</dialog>
 
 <%
    import groovy.json.JsonBuilder
