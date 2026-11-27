@@ -149,6 +149,7 @@ function trimOverflowingPills()
 function calculateKeyMatchups(projections, mfl)
 {
    var keyMatchupsArray = []
+   var totalWeight = projections.totalWeight || getReps();
    
    for (var player in projections)
    {
@@ -158,7 +159,6 @@ function calculateKeyMatchups(projections, mfl)
       var playerWinsObj = fetchKeyInArray(projections.playerWinsArray, player);
       var playerWins = getOnlyVal(playerWinsObj);
       var teamWinsMap = projections[player];
-      var reps = getReps();
       
       /*want to generate an object, keyMatchupObj:
       
@@ -182,10 +182,10 @@ function calculateKeyMatchups(projections, mfl)
       for (var team in teamWinsMap)
       {
          var teamObj = {"teamWins": teamWinsMap[team],
-                        "mustWin": teamWinsMap[team] == playerWins,
+                        "mustWin": Math.abs(teamWinsMap[team] - playerWins) < 1e-9,
                         "clinches" : false};
          teamObj.percent = Math.round(teamWinsMap[team] * 100 / playerWins);
-         teamObj.aboveAverage = teamObj.percent - Math.round(projections.overallNflWinners[team] * 100 / reps);
+         teamObj.aboveAverage = teamObj.percent - Math.round(projections.overallNflWinners[team] * 100 / totalWeight);
       
          //TODO should 3 be larger?  Prevents a team from being "mustwin" for everyone when it hits 98%
          if (teamObj.aboveAverage < 3)  
@@ -312,7 +312,7 @@ function displayNflScores(awayTeam, awayScore, homeTeam, homeScore, remaining)
 
 function displayNflProjections(projections, mfl, resultsMap)
 {
-   var reps = getReps();
+   var totalWeight = projections.totalWeight || getReps();
    var winners = projections.overallNflWinners;
    var nflStringArray = [];
 
@@ -351,8 +351,8 @@ function displayNflProjections(projections, mfl, resultsMap)
    // display uncompleted games
    for (team in winners)
    {
-      // Prefer ESPN's exact win probability; fall back to the simulated percentage
-      var teamPct = (typeof mfl[team].winProb === 'number') ? mfl[team].winProb : winners[team] / reps;
+      // Prefer ESPN's exact win probability; fall back to the simulated/computed percentage
+      var teamPct = (typeof mfl[team].winProb === 'number') ? mfl[team].winProb : winners[team] / totalWeight;
       if (teamPct > 0.5 || (teamPct == 0.5 && mfl[team].home == 1))
       {
          var percentage = Math.round(100 * teamPct);
@@ -482,14 +482,14 @@ function displayProjections(projections)
       "<div class='section-header'><span class='section-title'>Win Projections</span>" +
       "<button type='button' class='info-btn' title='How projections work' onclick='alertInfo()'>?</button></div>" +
       "<div class='proj-list'>";
-   var reps = getReps();
+   var totalWeight = projections.totalWeight || getReps();
    
    $.map(projections.playerWinsArray, function(item) {
       var player = getOnlyKey(item);
       var wins = getOnlyVal(item);
       
-      if (wins > 0) {    // causes players with no wins to disappear
-         var percentage = Math.round(100 * wins / reps);
+      if (wins > 1e-9) {    // causes players with no wins to disappear
+         var percentage = Math.round(100 * wins / totalWeight);
          projectionString += "<div class='proj-row projection' id='" + player + "proj'>" +
             "<div class='proj-summary'>" +
             "<span class='proj-player'>" + player + "</span>" +
@@ -505,15 +505,137 @@ function displayProjections(projections)
    document.getElementById('jsProjectionsGoHere').innerHTML = projectionString;
 }
 
+var EXACT_GAME_LIMIT = 12;   // 2^12 = 4,096 outcomes: exact enumeration when <= 12 games remain
+
+function normalCdf(z)
+{
+   // Abramowitz & Stegun 7.1.26 rational approximation (max error ~1.5e-7)
+   var sign = z < 0 ? -1 : 1;
+   var x = Math.abs(z) / Math.SQRT2;
+   var t = 1.0 / (1.0 + 0.3275911 * x);
+   var y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+   return 0.5 * (1.0 + sign * y);
+}
+
+function estimateGaussianWinProb(teamScore, oppScore, remaining, spread)
+{
+   if (spread === undefined) {
+      spread = 0;
+   }
+   if (remaining == 0) {
+      remaining = teamScore > 0 ? 900 : 3600;
+   }
+   if (remaining >= 3600) {
+      return normalCdf((teamScore - oppScore - spread) / 13.86);
+   }
+   var TRIALS = 2000;
+   var wins = 0;
+   for (var t = 0; t < TRIALS; ++t) {
+      var randomSpread = Math.nextGaussian() * 13.86;
+      var adjustedGametimeSpread = (spread - randomSpread) * (remaining / 3600);
+      adjustedGametimeSpread += ((3600 - remaining) / 3600) * Math.floor(Math.random() * 23 - 11);
+      adjustedGametimeSpread += (Math.random() * 28 - 14) * (1 - Math.cos(2 * Math.PI * (3600 - remaining) / 3600));
+      if (teamScore > oppScore + adjustedGametimeSpread) {
+         ++wins;
+      }
+   }
+   return wins / TRIALS;
+}
+
+function buildUnknownMatchups(odds, mfl, unknown)
+{
+   var matchups = [];
+   var seen = {};
+   for (var i = 0; i < unknown.length; ++i) {
+      var team = unknown[i];
+      if (seen[team]) continue;
+      var opp = mfl[team].opp;
+      seen[team] = true;
+      seen[opp] = true;
+
+      var winProb;
+      if (typeof mfl[team].winProb === 'number') {
+         winProb = mfl[team].winProb;
+      } else if (typeof mfl[opp].winProb === 'number') {
+         winProb = 1.0 - mfl[opp].winProb;
+      } else {
+         winProb = estimateGaussianWinProb(mfl[team].score, mfl[team].oppScore, mfl[team].remaining, odds[team]);
+      }
+      matchups.push({ team: team, opp: opp, winProb: winProb });
+   }
+   return matchups;
+}
+
+function getBasePlayerScores(grid, winners, losers, ties)
+{
+   var baseScores = {};
+   for (var player in grid) {
+      if (!grid.hasOwnProperty(player)) continue;
+      var pts = 0.0;
+      for (var team in grid[player]) {
+         if (!grid[player].hasOwnProperty(team)) continue;
+         if (arrayContains(team, losers)) {
+            pts += parseInt(grid[player][team]);
+         } else if (arrayContains(team, ties)) {
+            pts += parseInt(grid[player][team]) / 2;
+         }
+      }
+      baseScores[player] = pts;
+   }
+   return baseScores;
+}
+
+function recordOutcome(retVal, playerProjectedWinsArray, overallWinners, overallLosers,
+                       grid, baseScores, outcomeWinners, outcomeLosers, weight)
+{
+   var lowestScore = Infinity;
+   var tiedWinners = [];
+
+   for (var player in baseScores) {
+      if (!baseScores.hasOwnProperty(player)) continue;
+      var score = baseScores[player];
+      var picks = grid[player];
+      for (var i = 0; i < outcomeLosers.length; ++i) {
+         var loserTeam = outcomeLosers[i];
+         if (picks[loserTeam] !== undefined) {
+            score += parseInt(picks[loserTeam]);
+         }
+      }
+      if (score < lowestScore) {
+         lowestScore = score;
+         tiedWinners = [player];
+      } else if (score === lowestScore) {
+         tiedWinners.push(player);
+      }
+   }
+
+   for (var i = 0; i < outcomeWinners.length; ++i) {
+      var wTeam = outcomeWinners[i];
+      var lTeam = outcomeLosers[i];
+      overallWinners[wTeam] = (overallWinners[wTeam] || 0) + weight;
+      overallLosers[lTeam] = (overallLosers[lTeam] || 0) + weight;
+   }
+
+   var share = weight / tiedWinners.length;
+   for (var t = 0; t < tiedWinners.length; ++t) {
+      var pName = tiedWinners[t];
+      incrementMapInArrayBy(pName, playerProjectedWinsArray, share);
+      if (retVal[pName] === undefined) {
+         retVal[pName] = {};
+      }
+      for (var j = 0; j < outcomeWinners.length; ++j) {
+         var winTeam = outcomeWinners[j];
+         retVal[pName][winTeam] = (retVal[pName][winTeam] || 0) + share;
+      }
+   }
+}
+
 function getProjections(resultsMap, playerScoreArrayIn, grid, odds, mfl, unknownArray)
 {
    var overallWinners = {};
    var overallLosers = {};
    var playerProjectedWinsArray = [];    //[{"SEAN": 0}, {"RAJIV" : 0}]
       
-   var playerScoreArray = {};
-   jQuery.extend(playerScoreArray, playerScoreArrayIn);   //defensive copy of playerScoreArray
-   
    var gridKeys = $.map(grid, function(v,k) {return k;});   
      
    $.map(gridKeys, function(player) {  
@@ -522,36 +644,62 @@ function getProjections(resultsMap, playerScoreArrayIn, grid, odds, mfl, unknown
       playerProjectedWinsArray[playerProjectedWinsArray.length] = pair;
    });   
       
-   var reps = getReps();
-
    var retVal = {};
-   
-   for (var i = 0; i < reps; ++i)
-   { 
-      var projection =
-         getProjection(odds, mfl, unknownArray, overallWinners, overallLosers);
-         
-      var array = 
-         getNnfpWinner(grid, resultsMap.winners, resultsMap.losers, resultsMap.ties, projection.projectedLosers);  
-      
-      var projectedNnfpWinner = getOnlyKey(array[0]);      
-      incrementMapInArray(projectedNnfpWinner, playerProjectedWinsArray);
+   var matchups = buildUnknownMatchups(odds, mfl, unknownArray);
+   var baseScores = getBasePlayerScores(grid, resultsMap.winners, resultsMap.losers, resultsMap.ties);
+   var gameCount = matchups.length;
 
-      /*  retval = {  playerWinsArray
-                      overallNflWinners
-                      overallNflLosers
-                      CHAD = {GB: 10, DET: 12}...
-                      SEAN = {GB: 21: DET: 15}...
-                        }  */
-      
-      if (retVal[projectedNnfpWinner] == undefined)
+   if (gameCount <= EXACT_GAME_LIMIT)
+   {
+      var totalOutcomes = 1 << gameCount;
+      for (var mask = 0; mask < totalOutcomes; ++mask)
       {
-         retVal[projectedNnfpWinner] = {};
+         var outcomeProb = 1.0;
+         var outcomeWinners = [];
+         var outcomeLosers = [];
+         for (var g = 0; g < gameCount; ++g)
+         {
+            var m = matchups[g];
+            if ((mask & (1 << g)) !== 0) {
+               outcomeProb *= m.winProb;
+               outcomeWinners.push(m.team);
+               outcomeLosers.push(m.opp);
+            } else {
+               outcomeProb *= (1.0 - m.winProb);
+               outcomeWinners.push(m.opp);
+               outcomeLosers.push(m.team);
+            }
+            if (outcomeProb === 0) break;
+         }
+         if (outcomeProb > 0) {
+            recordOutcome(retVal, playerProjectedWinsArray, overallWinners, overallLosers,
+                          grid, baseScores, outcomeWinners, outcomeLosers, outcomeProb);
+         }
       }
-
-      $.map(projection.projectedWinners, function(winningTeam) {
-         mapCounter(retVal[projectedNnfpWinner], winningTeam);
-         });
+      retVal.totalWeight = 1.0;
+   }
+   else
+   {
+      var reps = getReps();
+      for (var i = 0; i < reps; ++i)
+      {
+         var outcomeWinners = [];
+         var outcomeLosers = [];
+         for (var g = 0; g < gameCount; ++g)
+         {
+            var m = matchups[g];
+            if (Math.random() < m.winProb) {
+               outcomeWinners.push(m.team);
+               outcomeLosers.push(m.opp);
+            } else {
+               outcomeWinners.push(m.opp);
+               outcomeLosers.push(m.team);
+            }
+         }
+         recordOutcome(retVal, playerProjectedWinsArray, overallWinners, overallLosers,
+                       grid, baseScores, outcomeWinners, outcomeLosers, 1);
+      }
+      retVal.totalWeight = reps;
    }
      
    shuffle(playerProjectedWinsArray);  // must do this before calling sortByValFunctionRandom
@@ -568,10 +716,15 @@ function getProjections(resultsMap, playerScoreArrayIn, grid, odds, mfl, unknown
 
 function incrementMapInArray(key, array)  //[{"SEAN": 0}, {"RAJIV" : 0}]
 {
+   incrementMapInArrayBy(key, array, 1);
+}
+
+function incrementMapInArrayBy(key, array, amount)
+{
    $.map(array, function(item) {
       if (getOnlyKey(item) == key)
       {
-         item[key] = item[key] + 1;
+         item[key] = item[key] + amount;
       }
    });
 }

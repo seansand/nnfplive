@@ -17,7 +17,18 @@ class ExampleJsProjectionSpec extends Specification {
         engine = new NashornScriptEngineFactory().getScriptEngine('--language=es6')
         engine.eval('''
             var window = { location: { search: '' } };
-            var $ = { inArray: function(v, arr) { return arr ? arr.indexOf(v) : -1; } };
+            var $ = {
+                inArray: function(v, arr) { return arr ? arr.indexOf(v) : -1; },
+                map: function(obj, fn) {
+                    var res = [];
+                    if (Array.isArray(obj)) {
+                        for (var i = 0; i < obj.length; i++) { res.push(fn(obj[i], i)); }
+                    } else {
+                        for (var k in obj) { if (obj.hasOwnProperty(k)) { res.push(fn(obj[k], k)); } }
+                    }
+                    return res;
+                }
+            };
             var captured = {};
             var document = {
                 body: { innerHTML: '---&nbsp; DAL ARI BUF NE jsResultsGoHere' },
@@ -92,5 +103,51 @@ class ExampleJsProjectionSpec extends Specification {
         !html.contains('DAL 88%')
         html.contains('BUF 70%')
         !html.contains('ARI ')  || !html.contains('ARI 12%')
+    }
+
+    def "getProjections computes exact probabilities and splits ties when <= 12 games remain"() {
+        when:
+        engine.eval('''
+            var smallMfl = {
+                DAL: { opp: 'ARI', score: 24, oppScore: 6, remaining: 1809, home: '0', winProb: 0.8 },
+                ARI: { opp: 'DAL', score: 6, oppScore: 24, remaining: 1809, home: '1', winProb: 0.2 },
+                BUF: { opp: 'NE',  score: 0, oppScore: 0, remaining: 3600, home: '0', winProb: 0.6 },
+                NE:  { opp: 'BUF', score: 0, oppScore: 0, remaining: 3600, home: '1', winProb: 0.4 }
+            };
+            var smallGrid = {
+                SEAN:  { DAL: '2', BUF: '1' },
+                RAJIV: { ARI: '2', BUF: '1' },
+                CHAD:  { ARI: '2', NE:  '1' }
+            };
+            // Outcomes (lowest missed pts wins):
+            // DAL+BUF (0.48): SEAN 0, RAJIV 2, CHAD 3 -> SEAN
+            // DAL+NE  (0.32): SEAN 1, RAJIV 3, CHAD 2 -> SEAN
+            // ARI+BUF (0.12): SEAN 2, RAJIV 0, CHAD 1 -> RAJIV
+            // ARI+NE  (0.08): SEAN 3, RAJIV 1, CHAD 0 -> CHAD
+            var p = getProjections({ winners: [], losers: [], ties: [] }, [], smallGrid, {}, smallMfl, ['DAL', 'ARI', 'BUF', 'NE']);
+            var seanWin  = getOnlyVal(fetchKeyInArray(p.playerWinsArray, 'SEAN'));
+            var rajivWin = getOnlyVal(fetchKeyInArray(p.playerWinsArray, 'RAJIV'));
+            var chadWin  = getOnlyVal(fetchKeyInArray(p.playerWinsArray, 'CHAD'));
+
+            // Tie-splitting test: 1 game (DAL 0.8 / ARI 0.2), both players pick identically -> 50/50 exact
+            var tieGrid = { A: { DAL: '1' }, B: { DAL: '1' } };
+            var tp = getProjections({ winners: [], losers: [], ties: [] }, [], tieGrid, {}, smallMfl, ['DAL', 'ARI']);
+            var aWin = getOnlyVal(fetchKeyInArray(tp.playerWinsArray, 'A'));
+            var bWin = getOnlyVal(fetchKeyInArray(tp.playerWinsArray, 'B'));
+        ''')
+
+        then:
+        Math.abs((engine.eval('p.totalWeight') as double) - 1.0) < 1e-9
+        Math.abs((engine.eval('seanWin') as double) - 0.80) < 1e-9
+        Math.abs((engine.eval('rajivWin') as double) - 0.12) < 1e-9
+        Math.abs((engine.eval('chadWin') as double) - 0.08) < 1e-9
+        Math.abs((engine.eval('aWin') as double) - 0.50) < 1e-9
+        Math.abs((engine.eval('bWin') as double) - 0.50) < 1e-9
+    }
+
+    def "estimateGaussianWinProb uses exact normal CDF for pre-game spreads"() {
+        expect:
+        Math.abs((engine.eval('estimateGaussianWinProb(0, 0, 3600, -7)') as double) - 0.6932) < 0.002
+        Math.abs((engine.eval('estimateGaussianWinProb(0, 0, 3600, 0)') as double) - 0.5) < 1e-6
     }
 }

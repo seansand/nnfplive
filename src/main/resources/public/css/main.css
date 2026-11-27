@@ -14,8 +14,9 @@
   --win-bg: #dcfce7;
   --win-fg: #15803d;
   --win-border: #86efac;
-  --loss-bg: #fee2e2;
+  --loss-bg: rgba(254, 226, 226, 0.45);
   --loss-fg: #b91c1c;
+  --loss-border: #fca5a5;
   --tie-bg: #e0e7ff;
   --tie-fg: #3730a3;
   --live-bg: #fffbeb;
@@ -49,8 +50,9 @@
     --win-bg: rgba(22, 163, 74, 0.18);
     --win-fg: #4ade80;
     --win-border: #166534;
-    --loss-bg: rgba(220, 38, 38, 0.18);
+    --loss-bg: rgba(220, 38, 38, 0.08);
     --loss-fg: #f87171;
+    --loss-border: rgba(248, 113, 113, 0.55);
     --tie-bg: rgba(99, 102, 241, 0.2);
     --tie-fg: #a5b4fc;
     --live-bg: rgba(245, 158, 11, 0.12);
@@ -206,13 +208,18 @@ body {
 @media (min-width: 960px) {
   .lower-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
     align-items: start;
     gap: 14px;
   }
 
   .lower-grid .nfl-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .lower-grid .nfl-card {
+    padding: 7px 8px;
   }
 
   .lower-grid:has(#jsProjectionsGoHere:empty) {
@@ -255,6 +262,7 @@ body {
 
 .picks-table td {
   padding: 3px 6px;
+  border: 1px solid transparent;
   border-radius: 5px;
   font-size: 0.8rem;
   font-weight: 600;
@@ -295,6 +303,7 @@ body {
 
 .picks-table td.pick-loss {
   background: var(--loss-bg);
+  border: 1px dashed var(--loss-border);
   color: var(--loss-fg);
 }
 
@@ -579,7 +588,7 @@ body {
 
 .km-pill.is-mustwin {
   background: var(--loss-bg);
-  border-color: transparent;
+  border: 1px dashed var(--loss-border);
   color: var(--loss-fg);
   font-weight: 700;
 }
