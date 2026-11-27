@@ -87,7 +87,7 @@ txt text/plain
   ]
 }'''
 
-    def "NnfpService stops after first MFL success and merges ESPN over stale MFL data"() {
+    def "NnfpService uses ESPN alone without calling MFL when ESPN covers all teams and spreads"() {
         given:
         int mflCall = 0
         HttpFetcher stubFetcher = fakeFetcher { String url ->
@@ -96,6 +96,42 @@ txt text/plain
             }
             if (url.contains('site.web.api.espn.com')) {
                 return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_ESPN_WK5_JSON)
+            }
+            mflCall++
+            return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_MFL_XML_OLDER)
+        }
+        NnfpService service = new NnfpService(stubFetcher)
+
+        when:
+        RequestModel model = service.loadNnfp(2026)
+
+        then: 'MFL is not called when ESPN covers every picked team and pre-game spread'
+        mflCall == 0
+        model.week == '5'
+        model.picksTxt.contains('NNFP Week (5)')
+        model.grid['RAJIV']['BUF'] == '3'
+        model.grid['SEAN']['NE'] == '12'
+        model.mfl['BUF']['score'] == 14
+        model.mfl['BUF']['oppScore'] == 7
+        model.mfl['BUF']['remaining'] == 1200
+        model.mfl['BUF']['source'] == 'espn'
+        Math.abs((model.mfl['BUF']['winProb'] as double) - 0.75d) < 1e-9
+        model.mfl['SF']['remaining'] == 3600
+        model.mfl['SF']['source'] == 'espn'
+        model.oddsMap['SF'] == 2.5d
+        model.oddsMap['MIA'] == -2.5d
+    }
+
+    def "NnfpService uses MFL backup (stopping at first success) when ESPN is missing a pre-game spread"() {
+        given:
+        String espnMissingSpread = SAMPLE_ESPN_WK5_JSON.replace('"odds": [ { "spread": 2.5 } ]', '"odds": []')
+        int mflCall = 0
+        HttpFetcher stubFetcher = fakeFetcher { String url ->
+            if (url.contains('picks.txt')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
+            }
+            if (url.contains('site.web.api.espn.com')) {
+                return new HttpFetcher.HttpResult(responseCode: 200, text: espnMissingSpread)
             }
             mflCall++
             if (mflCall == 1) {
@@ -108,37 +144,24 @@ txt text/plain
         when:
         RequestModel model = service.loadNnfp(2026)
 
-        then: 'stops after the first successful MFL response'
+        then: 'MFL is called as backup and stops at first success'
         mflCall == 2
-        model.week == '5'
-        model.picksTxt.contains('NNFP Week (5)')
-        model.grid['RAJIV']['BUF'] == '3'
-        model.grid['SEAN']['NE'] == '12'
-
-        and: 'ESPN overrides BUF vs NE with live score, remaining seconds, and winProb'
         model.mfl['BUF']['score'] == 14
-        model.mfl['BUF']['oppScore'] == 7
-        model.mfl['BUF']['remaining'] == 1200
         model.mfl['BUF']['source'] == 'espn'
-        Math.abs((model.mfl['BUF']['winProb'] as double) - 0.75d) < 1e-9
-        Math.abs((model.mfl['NE']['winProb'] as double) - 0.25d) < 1e-9
-
-        and: 'pre-game MIA vs SF keeps MFL data and MFL spreads remain intact'
-        model.mfl['MIA']['remaining'] == 3600
-        model.mfl['MIA']['source'] == null
         model.oddsMap['MIA'] == -2.5d
         model.oddsMap['SF'] == 2.5d
     }
 
-    def "NnfpService renders from ESPN alone if all MFL attempts fail"() {
+    def "NnfpService renders from ESPN alone if ESPN is missing a spread and all MFL attempts fail"() {
         given:
+        String espnMissingSpread = SAMPLE_ESPN_WK5_JSON.replace('"odds": [ { "spread": 2.5 } ]', '"odds": []')
         int mflCall = 0
         HttpFetcher stubFetcher = fakeFetcher { String url ->
             if (url.contains('picks.txt')) {
                 return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_PICKS)
             }
             if (url.contains('site.web.api.espn.com')) {
-                return new HttpFetcher.HttpResult(responseCode: 200, text: SAMPLE_ESPN_WK5_JSON)
+                return new HttpFetcher.HttpResult(responseCode: 200, text: espnMissingSpread)
             }
             mflCall++
             return new HttpFetcher.HttpResult(responseCode: 500, text: 'down')
@@ -152,8 +175,6 @@ txt text/plain
         mflCall == NnfpService.MFL_MAX_ATTEMPTS
         model.mfl['BUF']['score'] == 14
         model.mfl['SF']['remaining'] == 3600
-        model.oddsMap['SF'] == 2.5d
-        model.oddsMap['MIA'] == -2.5d
     }
 
     def "NnfpService ignores ESPN when ESPN is unavailable or on a different week"() {
@@ -229,7 +250,7 @@ txt text/plain
         String dtHtml = renderer.render('datetime.gtpl', dtModel)
 
         then:
-        nnfpHtml.contains('NNFP latest results')
+        nnfpHtml.contains('NNFP Live')
         nnfpHtml.contains('WEEK 5')
         nnfpHtml.contains('id="grid"')
         nnfpHtml.contains('toggleAutoRefresh')

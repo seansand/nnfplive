@@ -105,6 +105,20 @@ class ExampleJsProjectionSpec extends Specification {
         !html.contains('ARI ')  || !html.contains('ARI 12%')
     }
 
+    def "game tiles show a possession dot before the team with the ball"() {
+        when:
+        engine.eval('''
+            mfl.ARI.hasBall = true;
+            var projections = { overallNflWinners: { DAL: 4400, ARI: 600, BUF: 3500, NE: 1500 } };
+            displayNflProjections(projections, mfl, { winners: [], ties: [] });
+        ''')
+        String html = engine.eval("captured['jsNflProjectionsGoHere'].innerHTML") as String
+
+        then:
+        html.contains("<span class='poss-dot' title='Possession'></span>ARI 6")
+        !html.contains("<span class='poss-dot' title='Possession'></span>DAL")
+    }
+
     def "getProjections computes exact probabilities and splits ties when <= 12 games remain"() {
         when:
         engine.eval('''

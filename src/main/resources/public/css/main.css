@@ -239,6 +239,7 @@ body {
 .picks-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  padding-bottom: 12px;
 }
 
 .picks-table {
@@ -659,6 +660,16 @@ body {
   width: 7px;
   height: 7px;
   margin-right: 5px;
+  border-radius: 50%;
+  background: var(--live-dot);
+  vertical-align: middle;
+}
+
+.poss-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 3px;
   border-radius: 50%;
   background: var(--live-dot);
   vertical-align: middle;

@@ -301,13 +301,15 @@ function displayTimeRemaining(remaining, awayScore, homeScore)
    return retVal + " &nbsp;";
 }
 
-function displayNflScores(awayTeam, awayScore, homeTeam, homeScore, remaining)
+function displayNflScores(awayTeam, awayScore, homeTeam, homeScore, remaining, awayHasBall, homeHasBall)
 {
    if (remaining == 3600 || (remaining == 0 && awayScore == 0 && homeScore == 0))
    {
       return awayTeam + " @ " + homeTeam;
    }
-   return awayTeam + " " + awayScore + ", " + homeTeam + " " + homeScore;
+   var awayLabel = (awayHasBall ? "<span class='poss-dot' title='Possession'></span>" : "") + awayTeam;
+   var homeLabel = (homeHasBall ? "<span class='poss-dot' title='Possession'></span>" : "") + homeTeam;
+   return awayLabel + " " + awayScore + ", " + homeLabel + " " + homeScore;
 }
 
 function displayNflProjections(projections, mfl, resultsMap)
@@ -368,8 +370,11 @@ function displayNflProjections(projections, mfl, resultsMap)
          var clockText = displayTimeRemaining(mfl[team].remaining, awayScore, homeScore).replace(/&nbsp;/g, "").trim();
          var metaText = (clockText ? clockText + " &middot; " : "") + team + " " + percentage + "%";
 
+         var awayHasBall = !!(mfl[awayTeam] && mfl[awayTeam].hasBall);
+         var homeHasBall = !!(mfl[homeTeam] && mfl[homeTeam].hasBall);
+
          var card = "<div class='nfl-card " + stateClass + "' ateamn=" + awayTeam + " hteamn=" + homeTeam + " >" +
-            "<div class='nfl-score'>" + displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining) + "</div>" +
+            "<div class='nfl-score'>" + displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining, awayHasBall, homeHasBall) + "</div>" +
             "<div class='nfl-meta'>" + liveDot + metaText + "</div></div>";
          nflStringArray[nflStringArray.length] = card;
       }    

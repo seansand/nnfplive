@@ -90,6 +90,10 @@ class EspnScoreboardService {
                 }
             }
 
+            String possessionId = (state == 'in') ? comp.situation?.possession?.toString() : null
+            boolean homeHasBall = possessionId != null && home.team?.id?.toString() == possessionId
+            boolean awayHasBall = possessionId != null && away.team?.id?.toString() == possessionId
+
             Double homeSpread = null
             def odds = comp.odds?.getAt(0)
             if (odds?.spread != null) {
@@ -98,10 +102,10 @@ class EspnScoreboardService {
 
             teams[homeId] = [score: homeScore, oppScore: awayScore, opp: awayId, home: '1',
                              remaining: remaining, state: state, winProb: homeProb,
-                             spread: homeSpread]
+                             spread: homeSpread, hasBall: homeHasBall]
             teams[awayId] = [score: awayScore, oppScore: homeScore, opp: homeId, home: '0',
                              remaining: remaining, state: state, winProb: awayProb,
-                             spread: homeSpread == null ? null : -homeSpread]
+                             spread: homeSpread == null ? null : -homeSpread, hasBall: awayHasBall]
         }
 
         return teams

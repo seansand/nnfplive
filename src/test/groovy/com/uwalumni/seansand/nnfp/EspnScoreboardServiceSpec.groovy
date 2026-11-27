@@ -36,11 +36,13 @@ class EspnScoreboardServiceSpec extends Specification {
         teams.DAL.state == 'in'
         teams.DAL.remaining == 2 * 900 + 9
         near(teams.DAL.winProb, 0.9347)
+        !teams.DAL.hasBall
 
         teams.ARI.home == '1'
         teams.ARI.opp == 'DAL'
         teams.ARI.remaining == 1809
         near(teams.ARI.winProb, 0.0653)
+        teams.ARI.hasBall == true
     }
 
     def "parses finished and not-yet-started games without a win probability"() {
@@ -53,11 +55,13 @@ class EspnScoreboardServiceSpec extends Specification {
         teams.NE.state == 'post'
         teams.NE.remaining == 0
         teams.NE.winProb == null
+        !teams.NE.hasBall
 
         and: 'SEA @ TEN has not started; ESPN spread is the home line (TEN -4.5)'
         teams.TEN.state == 'pre'
         teams.TEN.remaining == 3600
         teams.TEN.winProb == null
+        !teams.TEN.hasBall
         near(teams.TEN.spread, -4.5)
         near(teams.SEA.spread, 4.5)
     }

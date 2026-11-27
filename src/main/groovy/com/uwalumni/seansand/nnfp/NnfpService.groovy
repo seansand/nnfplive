@@ -38,46 +38,72 @@ class NnfpService {
         if (response.responseCode != 200) {
             throw new IllegalStateException("Unexpected HTTP ${response.responseCode} fetching picks.txt")
         }
-        if (!response.text.contains('NNFP Week')) {
+        String picksText = response.text
+
+        if (!picksText.contains('NNFP Week')) {
             throw new IllegalStateException("picks.txt response did not contain 'NNFP Week'")
         }
 
         Pattern p = Pattern.compile('(([\\d]+))')
-        Matcher m = p.matcher(response.text)
+        Matcher m = p.matcher(picksText)
         if (!m.find()) {
             throw new IllegalStateException('Could not determine week number from picks.txt')
         }
 
         String week = m.group(1)
         request.week = week
-        request.picksTxt = response.text
-        request.grid = convertToMapOfMaps(response.text)
+        request.picksTxt = picksText
+        request.grid = convertToMapOfMaps(picksText)
 
         Map<String, Double> oddsMap = [:]
         Map<String, String> oppsMap = [:]
         Map<String, Map<String, Object>> mfl = new LinkedHashMap<>()
 
-        // 1. MFL: full week's schedule + point spreads. One good response is enough now.
-        String mflText = fetchMflSchedule(week, year)
-        if (mflText != null) {
-            mfl = convertXmlToJson(mflText, oddsMap, oppsMap)
-        }
-
-        // 2. ESPN: current scores and live win probability. Overrides MFL wherever it has the game.
+        // 1. ESPN first: current scores, live win probability, and more accurate spreads.
         Map<String, Map<String, Object>> espn = espnService.fetchWeek(year, Integer.parseInt(week))
 
-        if (mflText == null && espn.isEmpty()) {
-            throw new RuntimeException("Could not get schedule for week ${week}: MFL failed " +
-                    "${MFL_MAX_ATTEMPTS} times and ESPN had no data for that week.")
+        // 2. MFL only as a backup if ESPN is unavailable/wrong week or missing any game or pre-game spread.
+        String mflText = null
+        if (needsMflBackup(espn, request.grid)) {
+            mflText = fetchMflSchedule(week, year)
+            if (mflText != null) {
+                mfl = convertXmlToJson(mflText, oddsMap, oppsMap)
+            }
         }
 
-        mergeEspn(mfl, espn, oddsMap, oppsMap, mflText == null)
+        if (mflText == null && espn.isEmpty()) {
+            throw new RuntimeException("Could not get schedule for week ${week}: ESPN had no data and MFL failed " +
+                    "${MFL_MAX_ATTEMPTS} times.")
+        }
+
+        mergeEspn(mfl, espn, oddsMap, oppsMap)
 
         request.mflXml = mflText ?: ''
         request.oddsMap = oddsMap
         request.oppsMap = oppsMap
         request.mfl = mfl
         return request
+    }
+
+    static boolean needsMflBackup(Map<String, Map<String, Object>> espn,
+                                  Map<String, Map<String, String>> grid) {
+        if (espn.isEmpty()) {
+            return true
+        }
+        Set<String> neededTeams = new HashSet<>()
+        grid?.values()?.each { Map<String, String> picks ->
+            neededTeams.addAll(picks.keySet())
+        }
+        for (String team : neededTeams) {
+            Map<String, Object> e = espn.get(team)
+            if (e == null) {
+                return true
+            }
+            if (e.state == 'pre' && e.spread == null) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -111,21 +137,14 @@ class NnfpService {
     }
 
     /**
-     * ESPN data replaces MFL data for any game ESPN reports as in progress or final.
-     * Games that haven't started keep MFL data (and MFL's spread), unless MFL failed
-     * entirely, in which case every ESPN game is used and spreads come from ESPN's odds.
+     * ESPN data is primary for all states (pre, in, post) and overwrites MFL scores,
+     * remaining seconds, and spreads whenever ESPN has them. MFL fills any gaps.
      */
     static void mergeEspn(Map<String, Map<String, Object>> mfl,
                           Map<String, Map<String, Object>> espn,
                           Map<String, Double> oddsMap,
-                          Map<String, String> oppsMap,
-                          boolean espnOnly) {
+                          Map<String, String> oppsMap) {
         espn.each { String team, Map<String, Object> e ->
-            boolean live = e.state in ['in', 'post']
-            if (!live && !espnOnly && mfl.containsKey(team)) {
-                return
-            }
-
             Map<String, Object> t = mfl.computeIfAbsent(team) { new LinkedHashMap<String, Object>() }
             t.score = e.score
             t.oppScore = e.oppScore
@@ -138,10 +157,15 @@ class NnfpService {
             } else {
                 t.remove('winProb')
             }
+            if (e.hasBall) {
+                t.hasBall = true
+            } else {
+                t.remove('hasBall')
+            }
 
-            oppsMap.putIfAbsent(team, e.opp as String)
+            oppsMap.put(team, e.opp as String)
             if (e.spread != null) {
-                oddsMap.putIfAbsent(team, e.spread as Double)
+                oddsMap.put(team, e.spread as Double)
             }
         }
     }

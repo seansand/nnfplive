@@ -6,7 +6,7 @@
    if (m.find())
    {
       print('<header id="nnfpbetaheader" class="nnfp-header">')
-      print('<div class="nnfp-title-group"><h1 class="nnfp-title">NNFP</h1><span class="week-badge" title="' + year + '">WEEK ' + m.group(1) + '</span></div>')
+      print('<div class="nnfp-title-group"><h1 class="nnfp-title">NNFP Live</h1><span class="week-badge" title="' + year + '">WEEK ' + m.group(1) + '</span></div>')
       print('<label class="refresh-toggle" title="Auto-refresh every 2 minutes"><input type="checkbox" onclick="toggleAutoRefresh(this);" id="reloadCB"><span class="refresh-slider"></span><span class="refresh-label">Auto-refresh</span></label>')
       print('</header>')
    }
