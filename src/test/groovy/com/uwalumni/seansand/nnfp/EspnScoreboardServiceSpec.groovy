@@ -131,4 +131,23 @@ class EspnScoreboardServiceSpec extends Specification {
         teams.size() == 32
         near(teams.DAL.winProb, 0.9347)
     }
+
+    def "marks in-progress overtime games with ot=true"() {
+        given:
+        Map feed = [events: [[competitions: [[
+                status: [type: [state: 'in'], period: 5, clock: 450],
+                competitors: [
+                        [homeAway: 'home', score: '20', team: [id: '1', abbreviation: 'NE']],
+                        [homeAway: 'away', score: '20', team: [id: '2', abbreviation: 'BUF']]
+                ]
+        ]]]]]
+
+        when:
+        Map teams = EspnScoreboardService.parseEvents(feed)
+
+        then:
+        teams.NE.ot == true
+        teams.BUF.ot == true
+        teams.NE.remaining == 450
+    }
 }

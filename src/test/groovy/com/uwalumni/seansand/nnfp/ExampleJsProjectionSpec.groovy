@@ -183,4 +183,20 @@ class ExampleJsProjectionSpec extends Specification {
         engine.eval('sorted[0]') == '<div ateamn=BUF hteamn=NE >BUF @ NE</div>'
         engine.eval('sorted[1]') == '<div ateamn=DAL hteamn=SEA >DAL @ SEA</div>'
     }
+
+    def "game tiles prefix OT on overtime games"() {
+        when:
+        engine.eval('''
+            mfl.DAL.remaining = 450;
+            mfl.DAL.ot = true;
+            mfl.ARI.remaining = 450;
+            mfl.ARI.ot = true;
+            var projections = { overallNflWinners: { DAL: 4400, ARI: 600, BUF: 3500, NE: 1500 } };
+            displayNflProjections(projections, mfl, { winners: [], ties: [] });
+        ''')
+        String html = engine.eval("captured['jsNflProjectionsGoHere'].innerHTML") as String
+
+        then:
+        html.contains('OT 7:30')
+    }
 }

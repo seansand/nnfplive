@@ -162,6 +162,11 @@ class NnfpService {
             } else {
                 t.remove('hasBall')
             }
+            if (e.ot) {
+                t.ot = true
+            } else {
+                t.remove('ot')
+            }
 
             oppsMap.put(team, e.opp as String)
             if (e.spread != null) {

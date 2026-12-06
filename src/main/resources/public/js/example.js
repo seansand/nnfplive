@@ -270,20 +270,20 @@ function calculateKeyMatchups(projections, mfl)
 
 
 
-function displayTimeRemaining(remaining, awayScore, homeScore)
+function displayTimeRemaining(remaining, awayScore, homeScore, isOt)
 {
    if (remaining == 3600 ||(remaining == 0 && awayScore == 0 && homeScore == 0))
    {
       return " ";
    }
    var retVal = "";
-   if (remaining > 2700)
+   if (!isOt && remaining > 2700)
       retVal += "1st";
-   else if (remaining > 1800)
+   else if (!isOt && remaining > 1800)
       retVal += "2nd";
-   else if (remaining == 1800)
+   else if (!isOt && remaining == 1800)
       retVal += "Half";
-   else if (remaining > 900)
+   else if (!isOt && remaining > 900)
       retVal += "3rd";
    else
    {
@@ -295,6 +295,8 @@ function displayTimeRemaining(remaining, awayScore, homeScore)
       var minutes = Math.floor(quarter / 60);
       var seconds = quarter % 60;
       
+      if (isOt)
+         retVal += "OT ";
       retVal += minutes + ":";
       retVal += seconds < 10 ? "0" + seconds : seconds;
    }
@@ -366,7 +368,7 @@ function displayNflProjections(projections, mfl, resultsMap)
          
          var isUpcoming = mfl[team].remaining >= 3600 || mfl[team].remaining <= 0;
          var stateClass = isUpcoming ? "is-upcoming" : "is-live";
-         var clockText = displayTimeRemaining(mfl[team].remaining, awayScore, homeScore).replace(/&nbsp;/g, "").trim();
+         var clockText = displayTimeRemaining(mfl[team].remaining, awayScore, homeScore, !!mfl[team].ot).replace(/&nbsp;/g, "").trim();
          var metaText = (clockText ? clockText + " &middot; " : "") + team + " " + percentage + "%";
 
          var awayHasBall = !!(mfl[awayTeam] && mfl[awayTeam].hasBall);

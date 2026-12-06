@@ -19,8 +19,8 @@
   --loss-border: #fca5a5;
   --tie-bg: #e0e7ff;
   --tie-fg: #3730a3;
-  --live-bg: #fffbeb;
-  --live-border: #f59e0b;
+  --live-bg: #eff6ff;
+  --live-border: #3b82f6;
   --live-dot: #d97706;
   --poss-dot: #ea580c;
   --pill-high-bg: #ffedd5;
@@ -58,8 +58,8 @@
     --loss-border: rgba(248, 113, 113, 0.55);
     --tie-bg: rgba(99, 102, 241, 0.2);
     --tie-fg: #a5b4fc;
-    --live-bg: rgba(245, 158, 11, 0.12);
-    --live-border: #d97706;
+    --live-bg: rgba(59, 130, 246, 0.14);
+    --live-border: #3b82f6;
     --live-dot: #fbbf24;
     --poss-dot: #fb923c;
     --pill-high-bg: rgba(234, 88, 12, 0.22);
@@ -629,13 +629,10 @@ body {
   border-color: var(--live-border);
 }
 
-.nfl-card.is-final {
-  background: var(--final-bg);
-}
-
+.nfl-card.is-final,
 .nfl-card.is-tie {
-  background: var(--tie-bg);
-  color: var(--tie-fg);
+  background: var(--final-bg);
+  color: var(--text-muted);
 }
 
 .nfl-score {

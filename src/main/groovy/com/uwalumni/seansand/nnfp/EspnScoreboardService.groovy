@@ -76,6 +76,8 @@ class EspnScoreboardService {
             int awayScore = asInt(away.score)
             String state = comp.status?.type?.state?.toString()
             int remaining = remainingSeconds(comp.status)
+            int period = comp.status?.period ? asInt(comp.status.period) : 1
+            boolean isOt = (state == 'in' && period > 4)
 
             Double homeProb = null
             Double awayProb = null
@@ -102,10 +104,10 @@ class EspnScoreboardService {
 
             teams[homeId] = [score: homeScore, oppScore: awayScore, opp: awayId, home: '1',
                              remaining: remaining, state: state, winProb: homeProb,
-                             spread: homeSpread, hasBall: homeHasBall]
+                             spread: homeSpread, hasBall: homeHasBall, ot: isOt]
             teams[awayId] = [score: awayScore, oppScore: homeScore, opp: homeId, home: '0',
                              remaining: remaining, state: state, winProb: awayProb,
-                             spread: homeSpread == null ? null : -homeSpread, hasBall: awayHasBall]
+                             spread: homeSpread == null ? null : -homeSpread, hasBall: awayHasBall, ot: isOt]
         }
 
         return teams
