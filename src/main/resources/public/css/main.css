@@ -600,6 +600,11 @@ body {
   font-weight: 700;
 }
 
+.km-pill.is-live {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* NFL Game Tiles Grid */
 .nfl-grid {
   display: grid;

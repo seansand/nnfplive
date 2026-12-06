@@ -104,19 +104,21 @@ function displayKeyMatchups(projections, mfl)
       {
          var teamName = keyMatchup.order[j];
          var teamObj = keyMatchup[teamName];
+         var teamMfl = mfl && mfl[teamName];
+         var liveClass = (teamMfl && teamMfl.remaining > 0 && teamMfl.remaining < 3600) ? " is-live" : "";
 
          if (teamObj.clinches)
          {
-            html += "<span class='km-pill is-clinch' title='Clinches the week'>" + teamName + ":$$</span>";
+            html += "<span class='km-pill is-clinch" + liveClass + "' title='Clinches the week'>" + teamName + ":$$</span>";
          }
          if (teamObj.mustWin)
          {
-            html += "<span class='km-pill is-mustwin' title='Must-win to avoid elimination'>" + teamName + ":MW</span>";
+            html += "<span class='km-pill is-mustwin" + liveClass + "' title='Must-win to avoid elimination'>" + teamName + ":MW</span>";
          }
          else if (!teamObj.clinches && teamObj.aboveAverage >= 10)
          {
             var tierClass = teamObj.aboveAverage >= 30 ? " is-high" : (teamObj.aboveAverage >= 20 ? " is-med" : "");
-            html += "<span class='km-pill" + tierClass + "' title='" + teamName + " +" + teamObj.aboveAverage + "%'>" + teamName + "</span>";
+            html += "<span class='km-pill" + tierClass + liveClass + "' title='" + teamName + " +" + teamObj.aboveAverage + "%'>" + teamName + "</span>";
          }
       }
 
