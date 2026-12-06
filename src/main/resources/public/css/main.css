@@ -23,6 +23,7 @@
   --live-border: #3b82f6;
   --live-dot: #d97706;
   --poss-dot: #ea580c;
+  --highlight-bg: #dbeafe;
   --pill-high-bg: #ffedd5;
   --pill-high-fg: #c2410c;
   --final-bg: #f1f5f9;
@@ -62,6 +63,7 @@
     --live-border: #3b82f6;
     --live-dot: #fbbf24;
     --poss-dot: #fb923c;
+    --highlight-bg: #24344d;
     --pill-high-bg: rgba(234, 88, 12, 0.22);
     --pill-high-fg: #fdba74;
     --final-bg: #161f30;
@@ -627,6 +629,7 @@ body {
   padding: 9px 11px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s ease;
 }
 
 .nfl-card.is-live {
@@ -638,6 +641,10 @@ body {
 .nfl-card.is-tie {
   background: var(--final-bg);
   color: var(--text-muted);
+}
+
+.nfl-card.is-highlighted {
+  background: var(--highlight-bg);
 }
 
 .nfl-score {

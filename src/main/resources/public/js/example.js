@@ -52,6 +52,7 @@ function onDocumentLoad()
    displayNflProjections(projections, mflObj, resultsMap);   // always display now.
 
    checkReloading(); 
+   wirePillHover();
     
    $( ".projection" ).click(
        function() {
@@ -109,16 +110,16 @@ function displayKeyMatchups(projections, mfl)
 
          if (teamObj.clinches)
          {
-            html += "<span class='km-pill is-clinch" + liveClass + "' title='Clinches the week'>" + teamName + ":$$</span>";
+            html += "<span class='km-pill is-clinch" + liveClass + "' data-team='" + teamName + "' title='Clinches the week'>" + teamName + ":$$</span>";
          }
          if (teamObj.mustWin)
          {
-            html += "<span class='km-pill is-mustwin" + liveClass + "' title='Must-win to avoid elimination'>" + teamName + ":MW</span>";
+            html += "<span class='km-pill is-mustwin" + liveClass + "' data-team='" + teamName + "' title='Must-win to avoid elimination'>" + teamName + ":MW</span>";
          }
          else if (!teamObj.clinches && teamObj.aboveAverage >= 10)
          {
             var tierClass = teamObj.aboveAverage >= 30 ? " is-high" : (teamObj.aboveAverage >= 20 ? " is-med" : "");
-            html += "<span class='km-pill" + tierClass + liveClass + "' title='" + teamName + " +" + teamObj.aboveAverage + "%'>" + teamName + "</span>";
+            html += "<span class='km-pill" + tierClass + liveClass + "' data-team='" + teamName + "' title='" + teamName + " +" + teamObj.aboveAverage + "%'>" + teamName + "</span>";
          }
       }
 
@@ -128,6 +129,42 @@ function displayKeyMatchups(projections, mfl)
          target.innerHTML = html;
       }
    }
+}
+
+function setHighlightedGameCard(team)
+{
+   var cards = document.querySelectorAll("#jsNflProjectionsGoHere .nfl-card");
+   for (var i = 0; i < cards.length; ++i)
+   {
+      var c = cards[i];
+      var match = team && (c.getAttribute("ateamn") === team || c.getAttribute("hteamn") === team);
+      if (match) {
+         c.classList.add("is-highlighted");
+      } else {
+         c.classList.remove("is-highlighted");
+      }
+   }
+}
+
+function wirePillHover()
+{
+   var projEl = document.getElementById("jsProjectionsGoHere");
+   if (!projEl || projEl.dataset.pillHoverWired) {
+      return;
+   }
+   projEl.dataset.pillHoverWired = "1";
+   projEl.addEventListener("mouseover", function(e) {
+      var pill = e.target && e.target.closest ? e.target.closest(".km-pill") : null;
+      if (pill) {
+         setHighlightedGameCard(pill.getAttribute("data-team"));
+      }
+   });
+   projEl.addEventListener("mouseout", function(e) {
+      var pill = e.target && e.target.closest ? e.target.closest(".km-pill") : null;
+      if (pill) {
+         setHighlightedGameCard(null);
+      }
+   });
 }
 
 function trimOverflowingPills()
