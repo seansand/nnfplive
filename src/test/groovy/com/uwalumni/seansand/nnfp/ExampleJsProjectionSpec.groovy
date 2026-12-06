@@ -164,4 +164,23 @@ class ExampleJsProjectionSpec extends Specification {
         Math.abs((engine.eval('estimateGaussianWinProb(0, 0, 3600, -7)') as double) - 0.6932) < 0.002
         Math.abs((engine.eval('estimateGaussianWinProb(0, 0, 3600, 0)') as double) - 0.5) < 1e-6
     }
+
+    def "sortInGridOrder ignores player names like SEAN in thead and orders by tbody pick rows"() {
+        when:
+        engine.eval('''
+            captured['picks'] = {
+                innerHTML: "<table><thead><tr><th>RYAN</th><th>SEAN</th></tr></thead>" +
+                           "<tbody><tr><td data-team='BUF'>BUF</td><td data-team='NE'>NE</td></tr>" +
+                           "<tr><td data-team='DAL'>DAL</td><td data-team='SEA'>SEA</td></tr></tbody></table>"
+            };
+            var sorted = sortInGridOrder([
+                "<div ateamn=DAL hteamn=SEA >DAL @ SEA</div>",
+                "<div ateamn=BUF hteamn=NE >BUF @ NE</div>"
+            ]);
+        ''')
+
+        then:
+        engine.eval('sorted[0]') == '<div ateamn=BUF hteamn=NE >BUF @ NE</div>'
+        engine.eval('sorted[1]') == '<div ateamn=DAL hteamn=SEA >DAL @ SEA</div>'
+    }
 }

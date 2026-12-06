@@ -366,7 +366,6 @@ function displayNflProjections(projections, mfl, resultsMap)
          
          var isUpcoming = mfl[team].remaining >= 3600 || mfl[team].remaining <= 0;
          var stateClass = isUpcoming ? "is-upcoming" : "is-live";
-         var liveDot = isUpcoming ? "" : "<span class='live-dot'></span>";
          var clockText = displayTimeRemaining(mfl[team].remaining, awayScore, homeScore).replace(/&nbsp;/g, "").trim();
          var metaText = (clockText ? clockText + " &middot; " : "") + team + " " + percentage + "%";
 
@@ -375,7 +374,7 @@ function displayNflProjections(projections, mfl, resultsMap)
 
          var card = "<div class='nfl-card " + stateClass + "' ateamn=" + awayTeam + " hteamn=" + homeTeam + " >" +
             "<div class='nfl-score'>" + displayNflScores(awayTeam, awayScore, homeTeam, homeScore, mfl[team].remaining, awayHasBall, homeHasBall) + "</div>" +
-            "<div class='nfl-meta'>" + liveDot + metaText + "</div></div>";
+            "<div class='nfl-meta'>" + metaText + "</div></div>";
          nflStringArray[nflStringArray.length] = card;
       }    
    }
@@ -411,9 +410,9 @@ function sortInGridOrder(stringArray)
       var hTeam = homeTeamRegex.exec(str)[1];  // group 1
       var aTeam = awayTeamRegex.exec(str)[1];  // group 1
       
-      var mainIndex = correctOrderString.indexOf(hTeam);
+      var mainIndex = findTeamIndex(correctOrderString, hTeam);
       if (mainIndex === -1)
-         mainIndex = correctOrderString.indexOf(aTeam);
+         mainIndex = findTeamIndex(correctOrderString, aTeam);
       
       newArray.push(
          { 
@@ -438,10 +437,24 @@ function sortInGridOrder(stringArray)
    return retVal;
 }
 
+function findTeamIndex(correctOrderString, team)
+{
+   return correctOrderString.search(new RegExp("\\b" + team + "\\b"));
+}
+
 function getCorrectOrderFromBody()
 {
    var picksEl = document.getElementById("picks");
-   return picksEl ? picksEl.innerHTML : document.body.innerHTML;
+   if (picksEl) {
+      var tbody = typeof picksEl.querySelector === "function" ? picksEl.querySelector("tbody") : null;
+      if (tbody) {
+         return tbody.innerHTML;
+      }
+      var html = picksEl.innerHTML;
+      var tbodyIdx = html.indexOf("<tbody");
+      return tbodyIdx !== -1 ? html.slice(tbodyIdx) : html;
+   }
+   return document.body.innerHTML;
 }
 
 

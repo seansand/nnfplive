@@ -22,6 +22,9 @@
   --live-bg: #fffbeb;
   --live-border: #f59e0b;
   --live-dot: #d97706;
+  --poss-dot: #ea580c;
+  --pill-high-bg: #ffedd5;
+  --pill-high-fg: #c2410c;
   --final-bg: #f1f5f9;
   --upcoming-bg: #ffffff;
 
@@ -58,6 +61,9 @@
     --live-bg: rgba(245, 158, 11, 0.12);
     --live-border: #d97706;
     --live-dot: #fbbf24;
+    --poss-dot: #fb923c;
+    --pill-high-bg: rgba(234, 88, 12, 0.22);
+    --pill-high-fg: #fdba74;
     --final-bg: #161f30;
     --upcoming-bg: #111827;
 
@@ -502,12 +508,12 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 0 195px;
+  flex: 0 0 165px;
 }
 
 @media (max-width: 480px) {
   .proj-summary {
-    flex: 0 0 165px;
+    flex: 0 0 145px;
     gap: 6px;
   }
 }
@@ -523,8 +529,8 @@ body {
 
 .proj-bar {
   flex: 1;
-  min-width: 50px;
-  max-width: 120px;
+  min-width: 30px;
+  max-width: 72px;
   height: 8px;
   border-radius: 999px;
   background: var(--bar-track);
@@ -574,9 +580,9 @@ body {
 }
 
 .km-pill.is-high {
-  background: var(--accent-soft);
+  background: var(--pill-high-bg);
   border-color: transparent;
-  color: var(--accent-text);
+  color: var(--pill-high-fg);
   font-weight: 700;
 }
 
@@ -655,23 +661,13 @@ body {
   font-weight: 600;
 }
 
-.live-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 5px;
-  border-radius: 50%;
-  background: var(--live-dot);
-  vertical-align: middle;
-}
-
 .poss-dot {
   display: inline-block;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   margin-right: 3px;
   border-radius: 50%;
-  background: var(--live-dot);
+  background: var(--poss-dot);
   vertical-align: middle;
 }
 
