@@ -13,7 +13,8 @@ class App {
             NflPicksService nflPicksService = new NflPicksService(),
             ProxyService proxyService = new ProxyService(),
             LegacyNnfpService legacyNnfpService = new LegacyNnfpService(),
-            TemplateRenderer renderer = new TemplateRenderer()
+            TemplateRenderer renderer = new TemplateRenderer(),
+            GoogleDriveService googleDriveService = new GoogleDriveService()
     ) {
         return Javalin.create { config ->
             config.jetty.port = port
@@ -51,6 +52,18 @@ class App {
                 ProxyService.DxResult result = proxyService.fetchDx(filename)
                 ctx.contentType(result.contentType)
                 ctx.result(result.bytes)
+            }
+
+            def renderPublic = { Context ctx ->
+                String path = ctx.pathParam('path')
+                GoogleDriveService.DriveFileResult result = googleDriveService.fetchPublicFile(path)
+                ctx.status(result.statusCode)
+                ctx.contentType(result.contentType)
+                if (result.statusCode == 200) {
+                    ctx.result(result.bytes)
+                } else {
+                    ctx.result(result.errorMessage ?: '')
+                }
             }
 
             def renderClassic = { Context ctx ->
@@ -93,6 +106,8 @@ class App {
             config.routes.get('/dx', renderDx)
             config.routes.get('/dx/{filename}', renderDx)
             config.routes.get('/newweb.groovy', renderDx)
+
+            config.routes.get('/public/<path>', renderPublic)
 
             config.routes.get('/nnfpclassic', renderClassic)
             config.routes.get('/nnfpclassic.groovy', renderClassic)

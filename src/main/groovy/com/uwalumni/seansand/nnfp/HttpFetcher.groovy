@@ -23,14 +23,17 @@ class HttpFetcher {
                 .build()
     }
 
-    HttpResult get(String urlString) {
-        HttpRequest req = HttpRequest.newBuilder()
+    HttpResult get(String urlString, Map<String, String> headers = [:]) {
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(urlString))
                 .timeout(Duration.ofSeconds(15))
                 .GET()
-                .build()
 
-        HttpResponse<byte[]> resp = client.send(req, HttpResponse.BodyHandlers.ofByteArray())
+        headers.each { String key, String value ->
+            reqBuilder.header(key, value)
+        }
+
+        HttpResponse<byte[]> resp = client.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofByteArray())
         byte[] body = resp.body() ?: new byte[0]
         return new HttpResult(
                 responseCode: resp.statusCode(),
@@ -39,16 +42,16 @@ class HttpFetcher {
         )
     }
 
-    String getText(String urlString) {
-        HttpResult res = get(urlString)
+    String getText(String urlString, Map<String, String> headers = [:]) {
+        HttpResult res = get(urlString, headers)
         if (res.responseCode < 200 || res.responseCode >= 300) {
             throw new IOException("HTTP ${res.responseCode} fetching ${urlString}")
         }
         return res.text
     }
 
-    byte[] getBytes(String urlString) {
-        HttpResult res = get(urlString)
+    byte[] getBytes(String urlString, Map<String, String> headers = [:]) {
+        HttpResult res = get(urlString, headers)
         if (res.responseCode < 200 || res.responseCode >= 300) {
             throw new IOException("HTTP ${res.responseCode} fetching ${urlString}")
         }

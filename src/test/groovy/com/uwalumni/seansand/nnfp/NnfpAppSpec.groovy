@@ -46,7 +46,7 @@ txt text/plain
     static HttpFetcher fakeFetcher(Closure<HttpFetcher.HttpResult> handler) {
         return new HttpFetcher() {
             @Override
-            HttpFetcher.HttpResult get(String urlString) {
+            HttpFetcher.HttpResult get(String urlString, Map<String, String> headers) {
                 return handler.call(urlString)
             }
         }
@@ -325,6 +325,72 @@ txt text/plain
         pebbleResp.statusCode() == 404
         faviconResp.statusCode() == 302
         faviconResp.headers().firstValue('location').get().endsWith('/images/srsico.png')
+
+        cleanup:
+        app?.stop()
+    }
+
+    def "GoogleDriveService serves files, subfolders, and handles errors on /public/*"() {
+        given:
+        HttpFetcher driveFetcher = fakeFetcher { String url ->
+            if (url.contains('name+%3D+%27hello.html%27')) {
+                String json = '{"files":[{"id":"file-1","name":"hello.html","mimeType":"text/html"}]}'
+                return new HttpFetcher.HttpResult(responseCode: 200, text: json, bytes: json.bytes)
+            }
+            if (url.contains('name+%3D+%27sub%27')) {
+                String json = '{"files":[{"id":"folder-sub","name":"sub","mimeType":"application/vnd.google-apps.folder"}]}'
+                return new HttpFetcher.HttpResult(responseCode: 200, text: json, bytes: json.bytes)
+            }
+            if (url.contains('%27folder-sub%27+in+parents') && url.contains('name+%3D+%27note.txt%27')) {
+                String json = '{"files":[{"id":"file-2","name":"note.txt","mimeType":"text/plain"}]}'
+                return new HttpFetcher.HttpResult(responseCode: 200, text: json, bytes: json.bytes)
+            }
+            if (url.contains('name+%3D+%27mydoc%27')) {
+                String json = '{"files":[{"id":"doc-1","name":"mydoc","mimeType":"application/vnd.google-apps.document"}]}'
+                return new HttpFetcher.HttpResult(responseCode: 200, text: json, bytes: json.bytes)
+            }
+            if (url.contains('/files/file-1?alt=media')) {
+                String body = '<h1>Hello from Drive</h1>'
+                return new HttpFetcher.HttpResult(responseCode: 200, text: body, bytes: body.bytes)
+            }
+            if (url.contains('/files/file-2?alt=media')) {
+                String body = 'nested note'
+                return new HttpFetcher.HttpResult(responseCode: 200, text: body, bytes: body.bytes)
+            }
+            return new HttpFetcher.HttpResult(responseCode: 200, text: '{"files":[]}', bytes: '{"files":[]}'.bytes)
+        }
+        GoogleDriveService driveService = new GoogleDriveService(driveFetcher, 'root-folder-123', { 'test-token' })
+        Javalin app = App.createApp(
+                0,
+                new NnfpService(driveFetcher),
+                new SpreadService(driveFetcher),
+                new NflPicksService(),
+                new ProxyService(driveFetcher),
+                new LegacyNnfpService(driveFetcher),
+                new TemplateRenderer(),
+                driveService
+        ).start()
+        int port = app.port()
+        HttpClient client = HttpClient.newHttpClient()
+
+        when:
+        def okResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/public/hello.html")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def nestedResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/public/sub/note.txt")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def missingResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/public/missing.txt")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def docResp = client.send(HttpRequest.newBuilder(URI.create("http://localhost:${port}/public/mydoc")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        def traversalResp = driveService.fetchPublicFile('../secret.txt')
+        def unconfiguredResp = new GoogleDriveService(driveFetcher, '', { 'test-token' }).fetchPublicFile('hello.html')
+
+        then:
+        okResp.statusCode() == 200
+        okResp.body() == '<h1>Hello from Drive</h1>'
+        okResp.headers().firstValue('content-type').get().startsWith('text/html')
+        nestedResp.statusCode() == 200
+        nestedResp.body() == 'nested note'
+        missingResp.statusCode() == 404
+        docResp.statusCode() == 415
+        traversalResp.statusCode == 404
+        unconfiguredResp.statusCode == 503
 
         cleanup:
         app?.stop()
